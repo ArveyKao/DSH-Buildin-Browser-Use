@@ -32,6 +32,7 @@ import { dirname, join } from 'node:path'
 
 import { clickAt, connect, dragAt, evaluate, fetchTargets, hoverAt, pressKey, sleep, typeText } from './lib/cdp.js'
 import { activateApp, pasteShortcut, setClipboard } from './lib/clipboard.js'
+import { getPaneEvents, waitForPageCondition } from './lib/events.js'
 import {
   CDP_RELAUNCH_REMEDY,
   ENDPOINT_UNAVAILABLE,
@@ -143,6 +144,14 @@ function modifierMask(modifiers) {
     mask |= bit
   }
   return mask
+}
+
+/** Optional buffer `limit` argument: a positive integer, or undefined for all. */
+function normalizeLimit(limit) {
+  if (limit === undefined) return undefined
+  const value = Number(limit)
+  if (!Number.isFinite(value) || value <= 0) throw new Error('limit must be a positive number')
+  return Math.trunc(value)
 }
 
 /**
@@ -328,6 +337,26 @@ export function createTools({
       )
     }
     return target
+  }
+
+  /**
+   * Resolve only the pane for the event-buffer tools. They never navigate or
+   * touch cookies, so the cookie restore `withPane` performs (which evaluates in
+   * the page and would block behind a JavaScript dialog) is skipped here.
+   */
+  async function resolvePaneForInspection(exec, targetId) {
+    const scope = await resolveScope(exec)
+    if (scope.choice.paneError) {
+      throw new Error(scope.choice.paneErrorMessage
+        ?? "could not identify the browser pane visible in this session's view; bring this session's DSH window to the front and retry")
+    }
+    const pane = resolvePane(scope, targetId)
+    if (pane === null) {
+      throw new Error(
+        "no browser pane is visible in this session's view; call browser_open with an HTTP(S) url first",
+      )
+    }
+    return pane
   }
 
   /**
@@ -896,6 +925,125 @@ export function createTools({
         ? 'Paste: sent Cmd+V'
         : 'Paste: sent Cmd+V but window not-focused (paste may not land)'
       return `${head} | cookies persisted: ${result.persisted}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_console',
+    description: "Report console messages and log entries buffered for the pane visible in this "
+      + "session's view: Runtime.consoleAPICalled plus Log.entryAdded, oldest first. The buffer is "
+      + 'kept alive between calls on a per-pane session; pass limit for only the newest entries.',
+    parameters: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Return only the newest N messages.' },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      const limit = normalizeLimit(args.limit)
+      const pane = await resolvePaneForInspection(exec, args.targetId)
+      const events = getPaneEvents(pane)
+      // Never await the connect: a down backend already surfaced as a structured
+      // failure from the scope read, and events captured so far are still worth
+      // reporting while the persistent session comes up.
+      events.ensureConnected().catch(() => {})
+      const messages = events.consoleMessages(limit)
+      return JSON.stringify({ paneId: pane.id, count: messages.length, messages }, null, 2)
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_network',
+    description: "Report network requests buffered for the pane visible in this session's view: "
+      + 'request, response status/mime type and failures, oldest first. The buffer is kept alive '
+      + 'between calls on a per-pane session; pass limit for only the newest entries.',
+    parameters: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Return only the newest N requests.' },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      const limit = normalizeLimit(args.limit)
+      const pane = await resolvePaneForInspection(exec, args.targetId)
+      const events = getPaneEvents(pane)
+      events.ensureConnected().catch(() => {})
+      const requests = events.networkRequests(limit)
+      return JSON.stringify({ paneId: pane.id, count: requests.length, requests }, null, 2)
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_dialog',
+    description: "Handle a JavaScript dialog (alert/confirm/prompt/beforeunload) opened by the pane "
+      + "visible in this session's view. With a dialog pending it is accepted (default true) or "
+      + 'dismissed and the tool reports it; otherwise it reports no dialog pending.',
+    parameters: {
+      type: 'object',
+      properties: {
+        accept: { type: 'boolean', description: 'Accept the dialog (default true); false dismisses it.' },
+        promptText: { type: 'string', description: 'Text to enter into a prompt dialog.' },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      const accept = args.accept === undefined ? true : args.accept
+      if (typeof accept !== 'boolean') throw new Error('accept must be a boolean')
+      if (args.promptText !== undefined && typeof args.promptText !== 'string') {
+        throw new Error('promptText must be a string')
+      }
+      const pane = await resolvePaneForInspection(exec, args.targetId)
+      const events = getPaneEvents(pane)
+      if (events.pendingDialog() === null) {
+        events.ensureConnected().catch(() => {})
+        return `Dialog: no dialog pending on pane ${pane.id}`
+      }
+      await events.ensureConnected()
+      const handled = await events.handleDialog(accept, args.promptText)
+      if (handled === null) return `Dialog: no dialog pending on pane ${pane.id}`
+      const message = handled.message.length > 0 ? ` "${handled.message}"` : ''
+      return `Dialog: ${accept ? 'accepted' : 'dismissed'} ${handled.type}${message} | pane ${pane.id}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_wait',
+    description: "Wait in the pane visible in this session's view until a CSS selector exists or the "
+      + 'body text contains a string, then report which condition matched. Throws a page-level error '
+      + 'after the timeout (default 10000ms). At least one of selector or text is required.',
+    parameters: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string', description: 'CSS selector to wait for.' },
+        text: { type: 'string', description: 'Text the body must contain.' },
+        timeoutMs: { type: 'number', description: 'How long to wait (default 10000).' },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      if (args.selector !== undefined && typeof args.selector !== 'string') {
+        throw new Error('selector must be a string')
+      }
+      if (args.text !== undefined && typeof args.text !== 'string') throw new Error('text must be a string')
+      if ((args.selector ?? '').length === 0 && (args.text ?? '').length === 0) {
+        throw new Error('at least one of selector or text is required')
+      }
+      if (args.timeoutMs !== undefined && (!Number.isFinite(Number(args.timeoutMs)) || Number(args.timeoutMs) <= 0)) {
+        throw new Error('timeoutMs must be a positive number')
+      }
+      const result = await withPane(exec, args, undefined, async (session) => waitForPageCondition(session, {
+        selector: args.selector,
+        text: args.text,
+        timeoutMs: args.timeoutMs,
+        deps: { evaluate: cdp.evaluate, sleep: cdp.sleep },
+      }))
+      return `Wait: ${result.value.matchedBy} ready | cookies persisted: ${result.persisted}`
     },
   }))
 
