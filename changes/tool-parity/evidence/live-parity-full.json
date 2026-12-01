@@ -1,0 +1,119 @@
+{
+  "at": "2026-12-01T09:50:05.386Z",
+  "sessionId": "session-6dd9d830-5077-49f3-a06d-bf378159d10d",
+  "window": {
+    "pageTargetId": "945BDCC9BBA4438C9E76B1C83B68AC93",
+    "visiblePaneUrlBefore": null,
+    "webviewCount": 2
+  },
+  "steps": {
+    "browser_status": {
+      "ok": true,
+      "result": "{\n  \"available\": true,\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"identity\": \"Chrome/152.0.7977.130\"\n}"
+    },
+    "browser_evaluate": {
+      "ok": true,
+      "result": "dismissed"
+    },
+    "browser_focus": {
+      "ok": true,
+      "result": "Focus: focused"
+    },
+    "browser_open": {
+      "ok": true,
+      "result": "Pane D62690679F448B1D0A2DD94D0CF74EDD {\"url\":\"http://127.0.0.1:8765/parity-test-page.html\",\"title\":\"Parity test surface\"} | cookies restored: empty, persisted: 26"
+    },
+    "browser_wait #title": {
+      "ok": true,
+      "result": "Wait: selector ready | cookies persisted: 26"
+    },
+    "browser_hover #row": {
+      "ok": true,
+      "result": "Hover #row: hovered | cookies persisted: 26"
+    },
+    "browser_click #hoverbtn": {
+      "ok": true,
+      "result": "Click #hoverbtn: clicked | cookies persisted: 26"
+    },
+    "browser_click #editor": {
+      "ok": true,
+      "result": "Click #editor: clicked | cookies persisted: 26"
+    },
+    "browser_type #editor": {
+      "ok": true,
+      "result": "Type #editor: typed | cookies persisted: 26"
+    },
+    "browser_clipboard_set": {
+      "ok": true,
+      "result": "Clipboard set: 7 chars"
+    },
+    "browser_paste": {
+      "ok": true,
+      "result": "Paste: sent Cmd+V | cookies persisted: 26"
+    },
+    "browser_key a": {
+      "ok": true,
+      "result": "Key a: pressed | cookies persisted: 26"
+    },
+    "browser_key z": {
+      "ok": true,
+      "result": "Key z: pressed | cookies persisted: 26"
+    },
+    "browser_type #plain": {
+      "ok": true,
+      "result": "Type #plain: typed | cookies persisted: 26"
+    },
+    "browser_drag": {
+      "ok": true,
+      "result": "Drag #dragfrom -> #dragto: dragged | cookies persisted: 26"
+    },
+    "browser_upload #file": {
+      "ok": true,
+      "result": "Upload #file: 1 file | cookies persisted: 26"
+    },
+    "browser_console": {
+      "ok": true,
+      "result": "{\n  \"paneId\": \"D62690679F448B1D0A2DD94D0CF74EDD\",\n  \"count\": 3,\n  \"messages\": [\n    {\n      \"type\": \"log\",\n      \"text\": \"parity-page-loaded\",\n      \"ts\": 1796118606223873\n    },\n    {\n      \"type\": \"log\",\n      \"text\": \"parity-console-marker\",\n      \"ts\": 1796118610436494\n    },\n    {\n      \"type\": \"error\",\n      \"text\": \"Failed to load resource: the server responded with a status of 404 (File not found)\",\n      \"ts\": 1796118610439713\n    }\n  ]\n}"
+    },
+    "browser_network": {
+      "ok": true,
+      "result": "{\n  \"paneId\": \"D62690679F448B1D0A2DD94D0CF74EDD\",\n  \"count\": 1,\n  \"requests\": [\n    {\n      \"requestId\": \"65410.2\",\n      \"method\": \"GET\",\n      \"url\": \"http://127.0.0.1:8765/parity-fetch-marker\",\n      \"status\": 404,\n      \"mimeType\": \"text/html\",\n      \"ts\": 2370344836,\n      \"failed\": false\n    }\n  ]\n}"
+    },
+    "browser_click #logbtn": {
+      "ok": true,
+      "result": "Click #logbtn: clicked | cookies persisted: 26"
+    },
+    "browser_click #delaybtn": {
+      "ok": true,
+      "result": "Click #delaybtn: clicked | cookies persisted: 26"
+    },
+    "browser_wait #late": {
+      "ok": true,
+      "result": "Wait: selector ready | cookies persisted: 26"
+    },
+    "browser_dialog": {
+      "ok": true,
+      "result": "Dialog: accepted confirm \"parity-confirm\" | pane D62690679F448B1D0A2DD94D0CF74EDD"
+    },
+    "browser_close": {
+      "ok": true,
+      "result": "Closed pane D62690679F448B1D0A2DD94D0CF74EDD"
+    }
+  },
+  "originalVisibleUrl": null,
+  "hoverReveal": "hover-clicked",
+  "editorAfterType": "seed typed",
+  "editorAfterPaste": "seed typed",
+  "editorInputEvent": "input:seed typed",
+  "editorAfterKey": "seed typedz",
+  "plainValue": "filled",
+  "dragResult": "dropped",
+  "uploadResult": "files:1",
+  "console": "{\n  \"paneId\": \"D62690679F448B1D0A2DD94D0CF74EDD\",\n  \"count\": 3,\n  \"messages\": [\n    {\n      \"type\": \"log\",\n      \"text\": \"parity-page-loaded\",\n      \"ts\": 1796118606223873\n    },\n    {\n      \"type\": \"log\",\n      \"text\": \"parity-console-marker\",\n      \"ts\": 1796118610436494\n    },\n    {\n      \"type\": \"error\",\n      \"text\": \"Failed to load resource: the server responded with a status of 404 (File not found)\",\n      \"ts\": 1796118610439713\n    }\n  ]\n}",
+  "network": "{\n  \"paneId\": \"D62690679F448B1D0A2DD94D0CF74EDD\",\n  \"count\": 1,\n  \"requests\": [\n    {\n      \"requestId\": \"65410.2\",\n      \"method\": \"GET\",\n      \"url\": \"http://127.0.0.1:8765/parity-fetch-marker\",\n      \"status\": 404,\n      \"mimeType\": \"text/html\",\n      \"ts\": 2370344836,\n      \"failed\": false\n    }\n  ]\n}",
+  "wait": "Wait: selector ready | cookies persisted: 26",
+  "lateText": "late-marker",
+  "dialog": "Dialog: accepted confirm \"parity-confirm\" | pane D62690679F448B1D0A2DD94D0CF74EDD",
+  "confirmResult": "dismissed",
+  "close": "Closed pane D62690679F448B1D0A2DD94D0CF74EDD"
+}

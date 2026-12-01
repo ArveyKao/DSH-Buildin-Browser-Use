@@ -102,6 +102,24 @@ test('pressKey sends Enter text only on keyDown', async () => {
   assert.equal(session.calls[1].params.text, undefined)
 })
 
+test('pressKey forwards an optional commands array to keyDown only', async () => {
+  const session = fakeSession()
+  await pressKey(session, { key: 'v', code: 'KeyV', virtualKeyCode: 86, modifiers: 4, commands: ['paste'] })
+  assert.equal(session.calls.length, 2)
+  assert.equal(session.calls[0].params.type, 'keyDown')
+  assert.deepEqual(session.calls[0].params.commands, ['paste'])
+  assert.equal(session.calls[1].params.type, 'keyUp')
+  assert.ok(!Object.hasOwn(session.calls[1].params, 'commands'), 'keyUp must not carry commands')
+})
+
+test('pressKey omits commands entirely when none is provided', async () => {
+  const session = fakeSession()
+  await pressKey(session, { key: 'Enter', code: 'Enter', virtualKeyCode: 13 })
+  for (const call of session.calls) {
+    assert.ok(!Object.hasOwn(call.params, 'commands'), 'no commands key without an explicit array')
+  }
+})
+
 test('fetchTargets returns the target array', async (t) => {
   const mock = t.mock.method(globalThis, 'fetch', async (url) => {
     assert.equal(url, 'http://127.0.0.1:9222/json/list')

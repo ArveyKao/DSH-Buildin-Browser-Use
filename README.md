@@ -113,7 +113,7 @@ The HTTP cache stays in memory and does not survive restarts — cookies only.
 | `browser_screenshot` | Save a PNG under `~/.dsh/browser-state/shots` (or an absolute `filePath`); times out after 15s if the pane is hidden |
 | `browser_focus` | Activate the DSH window hosting the visible pane through the platform opener, then report whether that pane has document focus |
 | `browser_clipboard_set` | Put text on the system clipboard through `pbcopy` for a later `browser_paste`; the async Clipboard API is unavailable in this build |
-| `browser_paste` | Activate the DSH window, then send a trusted Cmd+V into the pane's focused element; reports when the window did not focus, so the paste may not land |
+| `browser_paste` | Activate the DSH window, then send a trusted Cmd+V into the pane's focused element; the keyDown also carries the CDP `paste` command, which is what actually runs the browser's paste pipeline (a bare Cmd+V does not); reports when the window did not focus, so the paste may not land |
 | `browser_console` | Report console messages and log entries buffered for the pane, oldest first; optional `limit` returns only the newest entries |
 | `browser_network` | Report network requests buffered for the pane with status, MIME type and failures, oldest first; optional `limit` returns only the newest entries |
 | `browser_dialog` | Accept (default) or dismiss a pending JavaScript dialog (alert/confirm/prompt/beforeunload), with optional `promptText`; reports when none is pending |
@@ -134,7 +134,11 @@ Clipboard API (`navigator.clipboard.write` fails with `NotAllowedError` /
 `clipboardReadWrite`). `browser_focus` therefore raises the window through the
 macOS opener (`open -a`) before reporting focus, and the clipboard bridge is
 `browser_clipboard_set` (`pbcopy`) plus a trusted Cmd+V from `browser_paste`,
-rather than the browser API. Both are macOS facilities. Probe details:
+rather than the browser API. The Cmd+V keyDown also carries the CDP
+`commands: ['paste']` field, because a bare Meta+V key event does not run the
+browser's paste editing command on this build — without it the clipboard is set
+(`pbpaste` reads it back) but nothing is inserted. Both are macOS facilities.
+Probe details:
 [changes/tool-parity/evidence/capability-probe.md](changes/tool-parity/evidence/capability-probe.md).
 
 ## Backend status and CDP enablement
@@ -229,6 +233,10 @@ order and failure behavior: [docs/DETAIL.md](docs/DETAIL.md).
 - Pane tools other than `browser_open` / `browser_navigate` need a visible pane.
 - `browser_focus`, `browser_clipboard_set` and `browser_paste` rely on macOS
   window activation (`open -a`) and `pbcopy`; they are macOS-only.
+- DSH auto-dismisses JavaScript dialogs before CDP can handle them, so
+  `browser_dialog` detects and reports a pending dialog but the app has usually
+  already dismissed it (live-confirmed: accepting on the opening event still
+  returns "No dialog is showing" and the page sees `dismissed`).
 - A hidden pane cannot be screenshotted: the capture fails after 15s and asks you
   to switch to that session.
 

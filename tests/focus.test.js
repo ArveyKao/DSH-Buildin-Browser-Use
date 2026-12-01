@@ -255,7 +255,8 @@ test('pasteShortcut dispatches a trusted Meta+V with no text field', async () =>
 
   const events = calls.filter((call) => call.method === 'Input.dispatchKeyEvent')
   assert.deepEqual(events.map((event) => event.params.type), ['keyDown', 'keyUp'])
-  for (const { params } of events) {
+  const [keyDown, keyUp] = events.map((event) => event.params)
+  for (const params of [keyDown, keyUp]) {
     assert.equal(params.key, 'v')
     assert.equal(params.code, 'KeyV')
     assert.equal(params.windowsVirtualKeyCode, 86)
@@ -264,6 +265,10 @@ test('pasteShortcut dispatches a trusted Meta+V with no text field', async () =>
     assert.ok(!Object.hasOwn(params, 'text'), 'a shortcut must not insert a literal character')
     assert.ok(!Object.hasOwn(params, 'unmodifiedText'))
   }
+  // The explicit CDP paste command is what runs the browser paste pipeline; a
+  // bare Meta+V keyDown alone does not insert anything.
+  assert.deepEqual(keyDown.commands, ['paste'])
+  assert.ok(!Object.hasOwn(keyUp, 'commands'), 'only keyDown carries the paste command')
 })
 
 test('browser_focus activates the window, waits, and reports focused', async () => {
