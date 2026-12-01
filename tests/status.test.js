@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -119,6 +120,43 @@ test('launcher --dry-run prints the plan and exits 0 without acting', () => {
   assert.match(out, /quit app "DeepSeek Harness"/, 'dry-run shows the quit step')
   assert.match(out, /nohup/, 'dry-run shows the launch step')
   assert.match(out, /open -a "DeepSeek Harness"/, 'dry-run shows the bring-forward step')
+
+  const launchAt = out.indexOf('nohup')
+  const verifyAt = out.lastIndexOf('/json/version')
+  const activateAt = out.indexOf('open -a "DeepSeek Harness"')
+  assert.ok(launchAt !== -1 && verifyAt !== -1 && activateAt !== -1, 'dry-run shows all steps')
+  assert.ok(launchAt < verifyAt, 'dry-run launches before it polls')
+  assert.ok(verifyAt < activateAt, 'dry-run brings the app forward only after verification')
+})
+
+test('launcher opens the app only after the verify loop (no singleton-lock race)', () => {
+  const source = readFileSync(LAUNCHER, 'utf8')
+  const scriptLines = source.split('\n').filter((line) => !line.includes('[dry-run]'))
+  const verifyAt = scriptLines.findIndex((line) => line.includes('--- self-verify'))
+
+  assert.ok(verifyAt !== -1, 'launcher has a self-verify block')
+
+  const openLines = scriptLines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => line.includes('open -a'))
+
+  assert.equal(openLines.length, 1, 'exactly one real "open -a" line')
+  assert.ok(
+    openLines[0].index > verifyAt,
+    'the only "open -a" runs after the verify block, never before the flagged launch verifies',
+  )
+})
+
+test('launcher rejects out-of-range ports with exit 2 and no action', () => {
+  for (const port of ['0', '70000']) {
+    const result = spawnSync('bash', [LAUNCHER, '--port', port], {
+      encoding: 'utf8',
+      timeout: 10000,
+    })
+    assert.equal(result.status, 2, `--port ${port} exits 2 (stderr: ${result.stderr})`)
+    assert.match(result.stderr, /--port must be between 1 and 65535/)
+    assert.equal(result.stdout, '', `--port ${port} takes no action`)
+  }
 })
 
 test('launcher --port override is used consistently in the dry run', () => {

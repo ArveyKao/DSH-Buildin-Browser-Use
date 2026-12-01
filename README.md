@@ -148,9 +148,12 @@ maintained remedy (macOS builtins only, no dependencies):
 - If CDP is already up on the port and identity-valid, it prints "already
   running" and exits 0 — it never restarts a working instance.
 - Otherwise it quits DSH gracefully, waits (bounded ~15s) for the process to
-  exit, relaunches with `--remote-debugging-port=9222`, brings the app forward,
-  then polls `/json/version` (bounded ~30s) and fails loudly with the log path
-  if the flag did not take effect. It never force-kills.
+  exit, relaunches with `--remote-debugging-port=9222`, then polls
+  `/json/version` (bounded ~30s). Only once the endpoint is identity-verified
+  does it bring the app forward with `open -a`, which just activates the
+  already-running flagged instance (no second instance, no singleton race). It
+  fails loudly with the log path if the flag did not take effect and never
+  force-kills.
 - `--dry-run` prints every action without executing any; `--port N` overrides
   the default 9222 consistently in the launch flag and the checks.
 

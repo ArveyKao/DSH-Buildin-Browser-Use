@@ -254,10 +254,12 @@ any hand-made app shim (macOS builtins only, zero dependencies):
   polls up to ~15s for the process to exit (it never force-kills — if DSH refuses
   to quit it says so and exits 1), launches
   `nohup "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" --remote-debugging-port=9222`
-  with output at `/tmp/dsh-cdp.log`, brings the app forward with
-  `open -a "DeepSeek Harness"`, then polls `/json/version` up to ~30s. On success
-  it prints the `Browser` string and exits 0; on timeout it fails loudly with the
-  log path and exits 1.
+  with output at `/tmp/dsh-cdp.log`, then polls `/json/version` up to ~30s. Only
+  once the endpoint is identity-verified does it bring the app forward with
+  `open -a "DeepSeek Harness"` — at that point the flagged instance owns the
+  singleton, so `open -a` merely activates it and cannot race a second,
+  flag-less instance. On success it prints the `Browser` string and exits 0; on
+  timeout it fails loudly with the log path and exits 1.
 - `--dry-run` prints every action it would take and executes none (exit 0);
   `--port N` overrides the default 9222 consistently in the launch flag and the
   checks.

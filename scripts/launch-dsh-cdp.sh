@@ -64,10 +64,15 @@ done
 
 case "$PORT" in
   ''|*[!0-9]*)
-    echo "error: --port must be a positive integer, got '$PORT'" >&2
+    echo "error: --port must be an integer between 1 and 65535, got '$PORT'" >&2
     exit 2
     ;;
 esac
+
+if [ "$PORT" -eq 0 ] || [ "$PORT" -gt 65535 ]; then
+  echo "error: --port must be between 1 and 65535, got '$PORT'" >&2
+  exit 2
+fi
 
 # --- CDP probes -------------------------------------------------------------
 
@@ -88,7 +93,8 @@ endpoint_answered() {
 }
 
 # /json/list holds a page target DSH owns: a dsh-app:// URL or the
-# " — DeepSeek Harness" window-title suffix.
+# " — DeepSeek Harness" window-title suffix, either raw UTF-8 or the JSON
+# \u2014 escape Chromium may emit.
 dsh_target_present() {
   local body
   body="$(endpoint_list)"
@@ -96,7 +102,7 @@ dsh_target_present() {
   if printf '%s' "$body" | grep -Eq '"url"[[:space:]]*:[[:space:]]*"dsh-app://'; then
     return 0
   fi
-  printf '%s' "$body" | grep -Eq '"title"[[:space:]]*:[[:space:]]*"[^"]*— DeepSeek Harness"'
+  printf '%s' "$body" | grep -Eq '"title"[[:space:]]*:[[:space:]]*"[^"]*(—|\\u2014) DeepSeek Harness"'
 }
 
 # The endpoint is up AND identity-verified as DSH, so it must not be restarted.
@@ -122,8 +128,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] Otherwise it would quit DSH: osascript -e 'quit app \"${APP_NAME}\"'"
   echo "[dry-run] Then poll up to ${EXIT_TIMEOUT}s for the process to exit (never force-kill)."
   echo "[dry-run] Then launch: nohup \"${APP_BIN}\" --remote-debugging-port=${PORT} >${LOG_PATH} 2>&1 &"
-  echo "[dry-run] Then bring it forward: open -a \"${APP_NAME}\""
   echo "[dry-run] Then poll up to ${VERIFY_TIMEOUT}s: curl -s http://127.0.0.1:${PORT}/json/version"
+  echo "[dry-run] Once the endpoint is identity-verified, bring it forward: open -a \"${APP_NAME}\""
   echo "[dry-run] No action was taken."
   exit 0
 fi
@@ -150,11 +156,10 @@ while dsh_process_running; do
   sleep 0.5
 done
 
-# --- launch with the flag, then bring it forward ----------------------------
+# --- launch with the flag ---------------------------------------------------
 
 echo "Launching DSH Desktop with CDP on port ${PORT} (log: ${LOG_PATH})"
 nohup "$APP_BIN" --remote-debugging-port="${PORT}" >"${LOG_PATH}" 2>&1 &
-open -a "$APP_NAME" >/dev/null 2>&1 || true
 
 # --- self-verify ------------------------------------------------------------
 
@@ -163,6 +168,8 @@ start=$SECONDS
 while :; do
   if already_running; then
     echo "CDP endpoint is up on http://127.0.0.1:${PORT} (Browser: $(browser_string))."
+    # The flagged instance owns the singleton now, so this only activates it.
+    open -a "$APP_NAME" >/dev/null 2>&1 || true
     exit 0
   fi
   if [ $(( SECONDS - start )) -ge "$VERIFY_TIMEOUT" ]; then
