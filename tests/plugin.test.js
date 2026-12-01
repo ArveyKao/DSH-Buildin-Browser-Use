@@ -28,7 +28,10 @@ test('apply registers the documented tool set without touching CDP', () => {
     'browser_open_external',
     'browser_snapshot',
     'browser_click',
+    'browser_hover',
+    'browser_drag',
     'browser_type',
+    'browser_key',
     'browser_evaluate',
     'browser_screenshot',
   ])

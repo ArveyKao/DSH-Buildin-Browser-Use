@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 
-import { ADDRESS_BAR, openPaneInWindow, RESTORE_SCREEN } from '../lib/ops.js'
+import { ADDRESS_BAR, elementPoint, openPaneInWindow, RESTORE_SCREEN } from '../lib/ops.js'
 
 // DSH keeps one pane UI mounted per workspace view. After cross-workspace use
 // the shell DOM holds several `Enter an HTTP(S) address` inputs; hidden pane
@@ -66,6 +66,62 @@ test('restore screen detects only a visible exact Restore page affordance', () =
 })
 
 const PAGE = { id: 'window-1', type: 'page', title: 'Session — DeepSeek Harness' }
+
+/** Stub element carrying only what the element-point script reads. */
+function stubElement({ tagName = 'INPUT', x = 10, y = 20, width = 100, height = 40, isContentEditable = false } = {}) {
+  return {
+    tagName,
+    isContentEditable,
+    scrolled: false,
+    scrollIntoView() { this.scrolled = true },
+    getBoundingClientRect: () => ({ x, y, width, height }),
+  }
+}
+
+/** Evaluate the exported element-point script against one stub element. */
+function evaluateElementPoint(selector, element) {
+  const document = { querySelector: (value) => (value === selector ? element : null) }
+  const raw = vm.runInNewContext(elementPoint(selector), { document })
+  return { point: JSON.parse(raw), element }
+}
+
+test('element point centers the first match and scrolls it into view', () => {
+  const element = stubElement({ x: 10, y: 20, width: 100, height: 40 })
+  const { point } = evaluateElementPoint('#go', element)
+
+  assert.deepEqual(point, {
+    found: true,
+    x: 60,
+    y: 40,
+    tag: 'input',
+    isContentEditable: false,
+    isPlainInput: true,
+  })
+  assert.equal(element.scrolled, true)
+})
+
+test('element point treats textarea and select as plain inputs', () => {
+  for (const tagName of ['TEXTAREA', 'SELECT']) {
+    const { point } = evaluateElementPoint('x', stubElement({ tagName }))
+    assert.equal(point.isPlainInput, true, `${tagName} must be a plain input`)
+    assert.equal(point.tag, tagName.toLowerCase())
+  }
+})
+
+test('element point flags a contenteditable div as a rich editor, not a plain input', () => {
+  const { point } = evaluateElementPoint('.editor', stubElement({ tagName: 'DIV', isContentEditable: true }))
+
+  assert.equal(point.found, true)
+  assert.equal(point.tag, 'div')
+  assert.equal(point.isContentEditable, true)
+  assert.equal(point.isPlainInput, false)
+})
+
+test('element point reports a missing selector as not found', () => {
+  const { point } = evaluateElementPoint('#missing', null)
+  assert.deepEqual(point, { found: false })
+})
+
 
 /**
  * Window shell double for `openPaneInWindow`: a fake CDP session plus an

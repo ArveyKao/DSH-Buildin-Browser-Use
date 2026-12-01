@@ -30,7 +30,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { connect, evaluate, fetchTargets, pressKey, sleep } from './lib/cdp.js'
+import { clickAt, connect, dragAt, evaluate, fetchTargets, hoverAt, pressKey, sleep, typeText } from './lib/cdp.js'
 import {
   CDP_RELAUNCH_REMEDY,
   ENDPOINT_UNAVAILABLE,
@@ -38,7 +38,7 @@ import {
   fetchCdpJson,
   resolveCdpEndpoint,
 } from './lib/endpoint.js'
-import { clickScript, openInSystemBrowser, openPaneInWindow, SNAPSHOT_SCRIPT, typeScript } from './lib/ops.js'
+import { elementPoint, openInSystemBrowser, openPaneInWindow, SNAPSHOT_SCRIPT, typeScript } from './lib/ops.js'
 import { chooseCallerPane, describeTargets, matchVisiblePane, sessionTitle } from './lib/scope.js'
 import { restoreCookiesOnce, snapshotCookies } from './lib/state.js'
 import { readWindows } from './lib/windows.js'
@@ -75,15 +75,70 @@ const LAUNCHER_POINTER = 'Or run the maintained launcher from this repository: s
 
 /** CDP operations the tools use; tests replace this bundle with doubles. */
 const DEFAULT_CDP = {
+  clickAt,
   connect,
+  dragAt,
   evaluate,
   fetchTargets,
   fetchVersion: (endpoint) => fetchCdpJson(`${endpoint}/json/version`),
+  hoverAt,
   openInSystemBrowser,
   openPaneInWindow,
   pressKey,
   readWindows,
   sleep,
+  typeText,
+}
+
+/** Key names `browser_key` accepts, with their CDP code and virtual key code. */
+const NAMED_KEYS = {
+  Enter: { code: 'Enter', virtualKeyCode: 13, text: '\r' },
+  Tab: { code: 'Tab', virtualKeyCode: 9 },
+  Escape: { code: 'Escape', virtualKeyCode: 27 },
+  Backspace: { code: 'Backspace', virtualKeyCode: 8 },
+  Delete: { code: 'Delete', virtualKeyCode: 46 },
+  ArrowUp: { code: 'ArrowUp', virtualKeyCode: 38 },
+  ArrowDown: { code: 'ArrowDown', virtualKeyCode: 40 },
+  ArrowLeft: { code: 'ArrowLeft', virtualKeyCode: 37 },
+  ArrowRight: { code: 'ArrowRight', virtualKeyCode: 39 },
+  Home: { code: 'Home', virtualKeyCode: 36 },
+  End: { code: 'End', virtualKeyCode: 35 },
+  PageUp: { code: 'PageUp', virtualKeyCode: 33 },
+  PageDown: { code: 'PageDown', virtualKeyCode: 34 },
+}
+for (let n = 1; n <= 12; n += 1) {
+  NAMED_KEYS[`F${n}`] = { code: `F${n}`, virtualKeyCode: 111 + n }
+}
+
+/** Modifier bits as CDP's `Input.dispatchKeyEvent.modifiers` expects them. */
+const MODIFIER_BITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
+
+/** Map one `browser_key` key name to the stroke `pressKey` dispatches. */
+function resolveKeyStroke(key) {
+  if (Object.hasOwn(NAMED_KEYS, key)) return { ...NAMED_KEYS[key], key }
+  if (/^[a-z]$/.test(key)) {
+    return { key, code: `Key${key.toUpperCase()}`, virtualKeyCode: key.toUpperCase().charCodeAt(0), text: key }
+  }
+  if (/^[0-9]$/.test(key)) {
+    return { key, code: `Digit${key}`, virtualKeyCode: key.charCodeAt(0), text: key }
+  }
+  throw new Error(
+    `unknown key "${key}"; use Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, `
+      + 'Home, End, PageUp, PageDown, a-z, 0-9 or F1-F12',
+  )
+}
+
+/** Turn a `browser_key` modifier list into the CDP bitmask. */
+function modifierMask(modifiers) {
+  if (modifiers === undefined) return 0
+  if (!Array.isArray(modifiers)) throw new Error("modifiers must be an array such as ['Shift','Control']")
+  let mask = 0
+  for (const modifier of modifiers) {
+    const bit = MODIFIER_BITS[modifier]
+    if (bit === undefined) throw new Error(`unknown modifier "${modifier}"; use Alt, Control, Meta or Shift`)
+    mask |= bit
+  }
+  return mask
 }
 
 /**
@@ -341,6 +396,13 @@ export function createTools({
   /** A text tool that reports CDP backend failures as structured results. */
   const cdpTool = (definition) => textTool({ ...definition, execute: backendChecked(definition.execute) })
 
+  /** Resolve a selector to the point trusted input should use, in the pane. */
+  async function resolveElementPoint(session, selector) {
+    const raw = await cdp.evaluate(session, elementPoint(selector))
+    const point = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return point ?? { found: false }
+  }
+
   const targetIdParameter = {
     type: 'string',
     description: "Optional CDP target id; it must be the pane visible in this session's view.",
@@ -550,7 +612,9 @@ export function createTools({
 
   tools.push(cdpTool({
     name: 'browser_click',
-    description: "Click the first element matching a CSS selector in the pane visible in this session's view.",
+    description: "Trusted-click the first element matching a CSS selector in the pane visible in "
+      + "this session's view: scroll it to center, then dispatch real mouse press/release so "
+      + '`isTrusted` handlers fire.',
     parameters: {
       type: 'object',
       properties: { selector: { type: 'string', description: 'CSS selector.' }, targetId: targetIdParameter },
@@ -559,23 +623,76 @@ export function createTools({
     async execute(args, exec) {
       if (typeof args.selector !== 'string') throw new Error('selector is required')
       const result = await withPane(exec, args, undefined, async (session) => {
-        const outcome = await cdp.evaluate(session, clickScript(args.selector))
+        const point = await resolveElementPoint(session, args.selector)
+        if (point.found !== true) return 'not-found'
+        await cdp.clickAt(session, point.x, point.y)
         await cdp.sleep(600)
-        return String(outcome)
+        return 'clicked'
       })
       return `Click ${args.selector}: ${result.value} | cookies persisted: ${result.persisted}`
     },
   }))
 
   tools.push(cdpTool({
+    name: 'browser_hover',
+    description: "Park a trusted mouse over the first element matching a CSS selector in the pane "
+      + "visible in this session's view, so hover styles and mouseover handlers fire.",
+    parameters: {
+      type: 'object',
+      properties: { selector: { type: 'string', description: 'CSS selector.' }, targetId: targetIdParameter },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      if (typeof args.selector !== 'string') throw new Error('selector is required')
+      const result = await withPane(exec, args, undefined, async (session) => {
+        const point = await resolveElementPoint(session, args.selector)
+        if (point.found !== true) return 'not-found'
+        await cdp.hoverAt(session, point.x, point.y)
+        return 'hovered'
+      })
+      return `Hover ${args.selector}: ${result.value} | cookies persisted: ${result.persisted}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_drag',
+    description: "Trusted-drag from one element to another in the pane visible in this session's "
+      + 'view: press the first element, move in steps, then release on the second.',
+    parameters: {
+      type: 'object',
+      properties: {
+        fromSelector: { type: 'string', description: 'CSS selector to press.' },
+        toSelector: { type: 'string', description: 'CSS selector to release on.' },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      if (typeof args.fromSelector !== 'string') throw new Error('fromSelector is required')
+      if (typeof args.toSelector !== 'string') throw new Error('toSelector is required')
+      const result = await withPane(exec, args, undefined, async (session) => {
+        const from = await resolveElementPoint(session, args.fromSelector)
+        if (from.found !== true) return 'not-found'
+        const to = await resolveElementPoint(session, args.toSelector)
+        if (to.found !== true) return 'not-found'
+        await cdp.dragAt(session, { x: from.x, y: from.y }, { x: to.x, y: to.y })
+        return 'dragged'
+      })
+      return `Drag ${args.fromSelector} -> ${args.toSelector}: ${result.value} | cookies persisted: ${result.persisted}`
+    },
+  }))
+
+  tools.push(cdpTool({
     name: 'browser_type',
-    description: "Set an input value in the pane visible in this session's view and fire "
-      + 'input/change, optionally pressing Enter.',
+    description: "Enter text into the first element matching a CSS selector in the pane visible in "
+      + "this session's view, optionally pressing Enter. insertMode 'fill' (default) sets the value "
+      + "directly; 'type' inserts through the trusted input pipeline for rich editors.",
     parameters: {
       type: 'object',
       properties: {
         selector: { type: 'string', description: 'CSS selector.' },
-        text: { type: 'string', description: 'Value to set.' },
+        text: { type: 'string', description: 'Text to enter.' },
+        insertMode: { type: 'string', enum: ['fill', 'type'], description: 'fill (default) sets the value; type inserts via trusted input.' },
         submit: { type: 'boolean', description: 'Press Enter after typing.' },
         targetId: targetIdParameter,
       },
@@ -584,15 +701,75 @@ export function createTools({
     async execute(args, exec) {
       if (typeof args.selector !== 'string') throw new Error('selector is required')
       if (args.text !== undefined && typeof args.text !== 'string') throw new Error('text must be a string')
+      const insertMode = args.insertMode ?? 'fill'
+      if (insertMode !== 'fill' && insertMode !== 'type') {
+        throw new Error("insertMode must be 'fill' or 'type'")
+      }
+      const text = args.text ?? ''
       const result = await withPane(exec, args, undefined, async (session) => {
-        const outcome = await cdp.evaluate(session, typeScript(args.selector, args.text ?? ''))
+        const point = await resolveElementPoint(session, args.selector)
+        if (point.found !== true) return 'not-found'
+        let outcome
+        let warning = ''
+        if (insertMode === 'type') {
+          await cdp.evaluate(
+            session,
+            `(() => {
+               const el = document.querySelector(${JSON.stringify(String(args.selector))})
+               if (el) el.focus()
+               return 'focus-for-typing'
+             })()`,
+          )
+          await cdp.typeText(session, text)
+          outcome = 'typed'
+        } else {
+          outcome = String(await cdp.evaluate(session, typeScript(args.selector, text)))
+          if (outcome === 'typed' && point.isPlainInput !== true) {
+            warning = " | warning: fill on a rich editor appends rather than replaces; use insertMode:'type'"
+          }
+        }
         if (outcome === 'typed' && args.submit === true) {
           await cdp.pressKey(session, { key: 'Enter', code: 'Enter', virtualKeyCode: 13, text: '\r' })
           await cdp.sleep(900)
         }
-        return String(outcome)
+        return `${outcome}${warning}`
       })
       return `Type ${args.selector}: ${result.value} | cookies persisted: ${result.persisted}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_key',
+    description: "Press a trusted key in the pane visible in this session's view, with optional "
+      + 'modifiers. Single-character keys also insert their text.',
+    parameters: {
+      type: 'object',
+      properties: {
+        key: { type: 'string', description: 'Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, Home, End, PageUp, PageDown, a-z, 0-9 or F1-F12.' },
+        modifiers: {
+          type: 'array',
+          items: { type: 'string', enum: ['Alt', 'Control', 'Meta', 'Shift'] },
+          description: 'Modifiers held during the key press.',
+        },
+        text: { type: 'string', description: 'Optional text to send with the key instead of the derived one.' },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      if (typeof args.key !== 'string' || args.key.length === 0) throw new Error('key is required')
+      if (args.text !== undefined && typeof args.text !== 'string') throw new Error('text must be a string')
+      const stroke = resolveKeyStroke(args.key)
+      const modifiers = modifierMask(args.modifiers)
+      const result = await withPane(exec, args, undefined, async (session) => {
+        await cdp.pressKey(session, {
+          ...stroke,
+          modifiers,
+          ...(args.text !== undefined ? { text: args.text } : {}),
+        })
+        return 'pressed'
+      })
+      return `Key ${args.key}: pressed | cookies persisted: ${result.persisted}`
     },
   }))
 
