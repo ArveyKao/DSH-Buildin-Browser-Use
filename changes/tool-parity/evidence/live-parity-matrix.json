@@ -1,0 +1,45 @@
+{
+  "at": "2026-12-01T08:46:09.991Z",
+  "mode": "existing-public-pane-reversible",
+  "steps": {
+    "target": {
+      "id": "F7CD0A9E9C875376B7FD68164E05234A",
+      "originalUrl": "https://open.feishu.cn/"
+    },
+    "loaded": {
+      "url": "http://127.0.0.1:8765/parity-test-page.html",
+      "title": "Parity test surface",
+      "hasFocus": true
+    },
+    "hoverReveal": {
+      "rowFound": true,
+      "hoverbtnFoundAfterHover": true,
+      "hoverout": ""
+    },
+    "editorAfterType": "seed",
+    "editorAfterKey": "seed",
+    "clipboardPaste": {
+      "focused": true,
+      "editorAfterPaste": "seed"
+    },
+    "drag": {
+      "fromFound": true,
+      "toFound": true,
+      "dragout": ""
+    },
+    "upload": {
+      "fileout": "files:1"
+    },
+    "console": [
+      "parity-page-loaded"
+    ],
+    "network": [],
+    "fatal": {
+      "error": "Error: waited 5000ms for selector #late in the pane but it never appeared\n    at timeoutError (file:///Users/mt/plugins/build-in-browser-use/lib/events.js:381:30)\n    at waitForPageCondition (file:///Users/mt/plugins/build-in-browser-use/lib/events.js:398:9)\n    at async file:///Users/mt/plugins/build-in-browser-use/.agent/scratch/live-primitive-matrix.mjs:110:16"
+    },
+    "restore": {
+      "ok": true,
+      "url": "https://open.feishu.cn/"
+    }
+  }
+}

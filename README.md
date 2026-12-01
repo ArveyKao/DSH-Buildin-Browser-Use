@@ -104,14 +104,38 @@ The HTTP cache stays in memory and does not survive restarts — cookies only.
 | `browser_navigate` | Load a URL in the visible pane; hands an unreachable host to your default browser |
 | `browser_open_external` | Open a URL in your own default browser; nothing is automated there |
 | `browser_snapshot` | Read URL, title, visible text, links and form fields |
-| `browser_click` | Click the first element matching a CSS selector |
-| `browser_type` | Set an input/textarea/select value, optionally pressing Enter |
+| `browser_click` | Trusted-click the first element matching a CSS selector: scroll it to center, then dispatch real mouse press/release so `isTrusted` handlers fire (not a synthetic `el.click()`) |
+| `browser_hover` | Park a trusted mouse over the first element matching a CSS selector, so hover styles and `mouseover` handlers render their affordances |
+| `browser_drag` | Trusted-drag from `fromSelector` to `toSelector`: press the first element, move in steps, then release on the second |
+| `browser_type` | Enter text into the first element matching a CSS selector, optionally pressing Enter. `insertMode` `fill` (default) sets the value directly; `type` inserts through the trusted input pipeline (`Input.insertText`) for rich editors. Fill on a non-plain input warns that it may append rather than replace |
+| `browser_key` | Press a trusted key, optionally with modifiers. Key names: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, Home, End, PageUp, PageDown, a-z, 0-9, F1–F12; modifiers Alt/Control/Meta/Shift. Single characters insert their text unless a shortcut modifier is held; optional `text` overrides it |
 | `browser_evaluate` | Evaluate JavaScript in the page and return its value |
 | `browser_screenshot` | Save a PNG under `~/.dsh/browser-state/shots` (or an absolute `filePath`); times out after 15s if the pane is hidden |
+| `browser_focus` | Activate the DSH window hosting the visible pane through the platform opener, then report whether that pane has document focus |
+| `browser_clipboard_set` | Put text on the system clipboard through `pbcopy` for a later `browser_paste`; the async Clipboard API is unavailable in this build |
+| `browser_paste` | Activate the DSH window, then send a trusted Cmd+V into the pane's focused element; reports when the window did not focus, so the paste may not land |
+| `browser_console` | Report console messages and log entries buffered for the pane, oldest first; optional `limit` returns only the newest entries |
+| `browser_network` | Report network requests buffered for the pane with status, MIME type and failures, oldest first; optional `limit` returns only the newest entries |
+| `browser_dialog` | Accept (default) or dismiss a pending JavaScript dialog (alert/confirm/prompt/beforeunload), with optional `promptText`; reports when none is pending |
+| `browser_wait` | Wait until a CSS selector exists or the body text contains a string, then report which condition matched; throws after `timeoutMs` (default 10000) |
+| `browser_upload` | Attach absolute local file paths to the file INPUT matching a selector through `DOM.setFileInputFiles`; file contents are never read |
+| `browser_close` | Close only the pane visible in the caller's view and report the closed target id; an ambiguous, missing or foreign pane is refused, never guessed |
 
 Pane tools default to the pane visible in the calling Session's view. Where a
 tool takes an optional `targetId`, it must name that same pane; an unknown id, a
 non-pane target, or any other webview is rejected with an error.
+
+### Focus and clipboard (live-probed constraints)
+
+On this DSH build (0.2.2-rc.5) the pane cannot wake its own window: `Page.bringToFront`
+returns ok but `document.hasFocus()` stays false. It also denies the async
+Clipboard API (`navigator.clipboard.write` fails with `NotAllowedError` /
+`Write permission denied`, and `Browser.grantPermissions` recognizes only
+`clipboardReadWrite`). `browser_focus` therefore raises the window through the
+macOS opener (`open -a`) before reporting focus, and the clipboard bridge is
+`browser_clipboard_set` (`pbcopy`) plus a trusted Cmd+V from `browser_paste`,
+rather than the browser API. Both are macOS facilities. Probe details:
+[changes/tool-parity/evidence/capability-probe.md](changes/tool-parity/evidence/capability-probe.md).
 
 ## Backend status and CDP enablement
 
@@ -203,6 +227,8 @@ order and failure behavior: [docs/DETAIL.md](docs/DETAIL.md).
 - No HTTP-cache persistence and no pane mirroring. The cookie jar itself is
   app-wide; only the snapshot files stay per workspace.
 - Pane tools other than `browser_open` / `browser_navigate` need a visible pane.
+- `browser_focus`, `browser_clipboard_set` and `browser_paste` rely on macOS
+  window activation (`open -a`) and `pbcopy`; they are macOS-only.
 - A hidden pane cannot be screenshotted: the capture fails after 15s and asks you
   to switch to that session.
 
