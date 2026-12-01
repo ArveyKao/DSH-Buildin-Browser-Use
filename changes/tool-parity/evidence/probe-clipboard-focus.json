@@ -1,0 +1,8 @@
+{
+  "grant_clipboard-sanitized-write": "ERROR Unknown permission type: clipboard-sanitized-write",
+  "grant_clipboardReadWrite": "ok",
+  "grant_clipboard-read": "ERROR Unknown permission type: clipboard-read",
+  "grant_clipboard-write": "ERROR Unknown permission type: clipboard-write",
+  "hasFocus_after_open_a": true,
+  "clipboard_after_open_a": "ERR NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+}

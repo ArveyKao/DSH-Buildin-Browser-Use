@@ -1,0 +1,21 @@
+{
+  "grantPermissions_clipboard": "ERROR Unknown permission type: clipboard-read (-32602)",
+  "bringToFront": "ok",
+  "hasFocus_after_bringToFront": false,
+  "clipboard_write_read": "ERR NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Document is not focused.",
+  "network_enable": "ok",
+  "runtime_enable": "ok",
+  "page_enable": "ok",
+  "dom_enable": "ok",
+  "events_seen": [
+    "Runtime.executionContextCreated",
+    "Runtime.consoleAPICalled",
+    "Network.requestWillBeSent",
+    "Network.requestWillBeSentExtraInfo",
+    "Network.responseReceived",
+    "Network.dataReceived",
+    "Network.loadingFinished",
+    "Network.responseReceivedExtraInfo",
+    "Network.loadingFailed"
+  ]
+}
