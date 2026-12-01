@@ -31,6 +31,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { connect, evaluate, fetchTargets, pressKey, sleep } from './lib/cdp.js'
+import { resolveCdpEndpoint } from './lib/endpoint.js'
 import { clickScript, openInSystemBrowser, openPaneInWindow, SNAPSHOT_SCRIPT, typeScript } from './lib/ops.js'
 import { chooseCallerPane, describeTargets, matchVisiblePane, sessionTitle } from './lib/scope.js'
 import { restoreCookiesOnce, snapshotCookies } from './lib/state.js'
@@ -42,7 +43,22 @@ export const name = 'workspace-browser'
 /** Services required before this plugin activates. */
 export const inject = ['tools']
 
-const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222'
+/**
+ * Verified CDP endpoint cached for this process. A transport failure clears it
+ * so the next call re-resolves: DSH may have been relaunched on another port.
+ */
+let cachedEndpoint = null
+
+/** Resolve and identity-verify the DSH CDP endpoint, caching the result. */
+async function resolveEndpoint(configEndpoint) {
+  if (cachedEndpoint === null) {
+    cachedEndpoint = await resolveCdpEndpoint({
+      configEndpoint,
+      envEndpoint: process.env.DSH_CDP_ENDPOINT,
+    })
+  }
+  return cachedEndpoint
+}
 
 /** `Page.captureScreenshot` never completes on a hidden webview, so bound it. */
 const SCREENSHOT_TIMEOUT_MS = 15000
@@ -63,10 +79,26 @@ const DEFAULT_CDP = {
 /**
  * Build the workspace-browser tool definitions.
  * @param ctx - plugin registration scope (workspace and session services).
- * @param endpoint - CDP endpoint of the DSH app.
+ * @param endpoint - fixed CDP URL (tests) or a provider that lazily resolves
+ *   and identity-verifies the live endpoint.
  * @param cdp - CDP operations; production uses `DEFAULT_CDP`.
  */
-export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CDP } = {}) {
+export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
+  const endpointProvider = typeof endpoint === 'function'
+    ? endpoint
+    : async () => (typeof endpoint === 'string' && endpoint.length > 0 ? endpoint : resolveEndpoint())
+
+  /** Fetch the live endpoint's targets; a transport failure drops the cache. */
+  async function fetchLiveTargets() {
+    const resolved = await endpointProvider()
+    try {
+      return { endpoint: resolved, targets: await cdp.fetchTargets(resolved) }
+    } catch (error) {
+      cachedEndpoint = null
+      throw error
+    }
+  }
+
   const tools = []
 
   /** Resolve the calling Session, its workspace, windows and chosen pane. */
@@ -92,7 +124,7 @@ export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CD
       titles[id] = sessionTitle(live) ?? null
     }
 
-    const targets = await cdp.fetchTargets(endpoint)
+    const { endpoint: cdpEndpoint, targets } = await fetchLiveTargets()
     const windows = await cdp.readWindows(targets)
     const choice = chooseCallerPane(windows, {
       callerSessionId: session.id,
@@ -100,7 +132,7 @@ export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CD
       titles,
     })
 
-    return { session, workspace, sessionIds, titles, targets, windows, choice }
+    return { session, workspace, sessionIds, titles, endpoint: cdpEndpoint, targets, windows, choice }
   }
 
   /** Window rows shared by the listing/diagnostic tools. */
@@ -143,7 +175,7 @@ export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CD
     await cdp.openPaneInWindow(window.page, url)
     for (let i = 0; i < 25; i += 1) {
       await cdp.sleep(300)
-      const targets = await cdp.fetchTargets(endpoint)
+      const targets = (await fetchLiveTargets()).targets
       // Polling identifies the spawned view by target events, never by `pane`,
       // so skip the capture probe's ~2.5s cost on every poll.
       const windows = await cdp.readWindows(targets, {}, { probe: false })
@@ -263,7 +295,7 @@ export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CD
     async execute(_args, exec) {
       const scope = await resolveScope(exec)
       const report = {
-        cdpEndpoint: endpoint,
+        cdpEndpoint: scope.endpoint,
         sessionId: scope.session.id,
         workspace: scope.workspace === undefined
           ? null
@@ -283,7 +315,7 @@ export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CD
     async execute(_args, exec) {
       const scope = await resolveScope(exec)
       const report = {
-        cdpEndpoint: endpoint,
+        cdpEndpoint: scope.endpoint,
         sessionId: scope.session.id,
         sessionTitle: sessionTitle(scope.session) ?? null,
         workspace: scope.workspace === undefined
@@ -526,9 +558,14 @@ export function createTools({ ctx, endpoint = DEFAULT_ENDPOINT, cdp = DEFAULT_CD
 /**
  * Register the workspace-browser tools.
  * @param ctx - plugin registration scope.
- * @param config - optional `{ cdpEndpoint }` from the bundle patch.
+ * @param config - optional `{ cdpEndpoint }` from the bundle patch; when absent
+ *   the endpoint comes from `DSH_CDP_ENDPOINT` or a scan of ports 9222-9232.
  */
 export function apply(ctx, config = {}) {
-  const endpoint = typeof config?.cdpEndpoint === 'string' ? config.cdpEndpoint : DEFAULT_ENDPOINT
-  for (const tool of createTools({ ctx, endpoint })) ctx.tools.register(tool)
+  const configEndpoint = typeof config?.cdpEndpoint === 'string' && config.cdpEndpoint.trim().length > 0
+    ? config.cdpEndpoint
+    : undefined
+  for (const tool of createTools({ ctx, endpoint: () => resolveEndpoint(configEndpoint) })) {
+    ctx.tools.register(tool)
+  }
 }
