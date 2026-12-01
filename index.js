@@ -31,6 +31,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { clickAt, connect, dragAt, evaluate, fetchTargets, hoverAt, pressKey, sleep, typeText } from './lib/cdp.js'
+import { activateApp, pasteShortcut, setClipboard } from './lib/clipboard.js'
 import {
   CDP_RELAUNCH_REMEDY,
   ENDPOINT_UNAVAILABLE,
@@ -75,6 +76,7 @@ const LAUNCHER_POINTER = 'Or run the maintained launcher from this repository: s
 
 /** CDP operations the tools use; tests replace this bundle with doubles. */
 const DEFAULT_CDP = {
+  activateApp,
   clickAt,
   connect,
   dragAt,
@@ -84,8 +86,10 @@ const DEFAULT_CDP = {
   hoverAt,
   openInSystemBrowser,
   openPaneInWindow,
+  pasteShortcut,
   pressKey,
   readWindows,
+  setClipboard,
   sleep,
   typeText,
 }
@@ -835,6 +839,59 @@ export function createTools({
         return path
       })
       return `Saved ${result.value}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_focus',
+    description: "Activate the DSH window hosting the pane visible in this session's view, then "
+      + 'report whether that pane has document focus. Use it before trusted keyboard input when '
+      + 'the window may be behind another app.',
+    parameters: { type: 'object', properties: { targetId: targetIdParameter }, additionalProperties: false },
+    async execute(args, exec) {
+      await cdp.activateApp()
+      await cdp.sleep(600)
+      const result = await withPane(exec, args, undefined, async (session) => (
+        cdp.evaluate(session, 'document.hasFocus()')
+      ))
+      return result.value === true
+        ? 'Focus: focused'
+        : 'Focus: not-focused (window did not activate)'
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_clipboard_set',
+    description: 'Put text on the system clipboard (through pbcopy), so a later browser_paste can '
+      + 'paste it into the pane. The async Clipboard API is unavailable in this build; this sets '
+      + 'the OS clipboard directly.',
+    parameters: {
+      type: 'object',
+      properties: { text: { type: 'string', description: 'Text to place on the clipboard.' } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    async execute(args) {
+      if (typeof args.text !== 'string') throw new Error('text must be a string')
+      await cdp.setClipboard(args.text)
+      return `Clipboard set: ${args.text.length} chars`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_paste',
+    description: "Paste the system clipboard into the focused element of the pane visible in this "
+      + "session's view: activate the DSH window, then send a trusted Cmd+V. Set the clipboard "
+      + 'first with browser_clipboard_set.',
+    parameters: { type: 'object', properties: { targetId: targetIdParameter }, additionalProperties: false },
+    async execute(args, exec) {
+      await cdp.activateApp()
+      await cdp.sleep(600)
+      const result = await withPane(exec, args, undefined, async (session) => {
+        await cdp.pasteShortcut(session)
+        return 'sent'
+      })
+      return `Paste: sent Cmd+V | cookies persisted: ${result.persisted}`
     },
   }))
 
