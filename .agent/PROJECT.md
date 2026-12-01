@@ -11,7 +11,7 @@ Keep stable facts needed to run, verify, and deliver this project. Link maintain
 - Address, device or artifact location: repo `/Users/mt/plugins/build-in-browser-use`; armed via DSH bundle patch (`dsh.bundle.patch` → `cordis.patch.yml`); cookie state at `~/.dsh/browser-state/<workspace-hash>.json`.
 - Final demo (command/URL, inputs, expected output): with DSH launched via the CDP launcher and the plugin armed — Session A `browser_open` a URL in its own view; Session B (same workspace) opens/reads its OWN pane; screenshots show what each user sees; after DSH restart, restore-screen views re-spawn their own pane on open and cookies persist per calling workspace. Verified live in `changes/own-visible-pane/evidence/live-verify.md`.
 - Applicable evidence / required review: `node --check` + `node --test` unit tests for scope/state logic; live CDP smoke receipts against the running app; cross-family review of the consolidated candidate.
-- Current next action or waiting dependency: goal `goal_374d1363` in flight — waiting on rework task `tsk_d997688b` (capture-completion probe), then live identical-URL verification in both switch directions.
+- Current next action or waiting dependency: goal `goal_68b51df3` in flight — field issues (CDP-down remedy, endpoint discovery/identity, structured failures). Task 1 `tsk_3847cdf0` (endpoint+identity) retrying after worker-runtime fix; packets 2/3 ready in `.agent/scratch/`.
 
 ## Existing commands
 
@@ -27,6 +27,11 @@ Keep stable facts needed to run, verify, and deliver this project. Link maintain
 | Performance / regression budget | Not triggered |
 
 ## Now
+
+- In flight: goal `goal_68b51df3` — resolve the three field issues (`issues/`, canonical `changes/cdp-enablement/ISSUE.md`): endpoint discovery + identity (c1, `tsk_3847cdf0` retrying), structured failures (c2, packet ready), browser_status + maintained launcher + docs (c3, packet ready), persistent-enablement investigation (c4, owner), live matrix (c5, owner). DSH currently running WITHOUT CDP (live repro of issue #1).
+- Worker runtime fixed 2026-12-01: qodercli 1.1.98→1.1.102; headless workers failed (`sdk_worker_removed`/ECONNREFUSED) because Qoder Desktop SDK-session env (`QODER_AGENT_SDK_ENTRYPOINT` etc) leaked into the child CLI. Remedy: runtime command now `~/.local/bin/qodercli-worker` (strips those vars, execs qodercli); orchestrator serve restarted clean (pid file may be stale; port 19631). Probe verified.
+- arvey-develop skill updated 2026-12-01: canonical `~/skills-manager/arvey-develop` 1479db8 (PR #18) → fd3ecc9 (PR #28); CLI rebuilt (Node 26.13 tooling); backup `~/skills-manager/.backups/arvey-develop-1479db8-20261201`. New: `--for cN` required on submit with active goal; goal has demo fields; watch/env/ship/intake commands exist. Check: 3 secret-pattern errors are upstream synthetic scanner-test fixtures (false positives).
+- c4 findings so far: this Electron build has NO `ELECTRON_EXTRA_LAUNCH_ARGS` (framework binary string scan); DSH app.asar scan for a debugging-port config/env pending.
 
 - Delivered: goal `goal_0171c3c9` (same-URL capture-completion disambiguation; superseded goals `goal_25bacc7c` rAF design and `goal_374d1363` pre-refinement wording). Commits `654a770` (capture probe) + poll-skip commit; 121 tests. Live matrix passed BOTH switch directions + repeat, marker-checked snapshots and screenshots (`changes/frame-probe/evidence/live-verify.md`). rAF design live-invalidated (`live-raf-inversion.md`), archived diff `raf-candidate.diff`. Zero-producer live demo NOT RUN (OS accessibility / Browser-domain blocked); unit-covered. Receipts: verify-capture.json, review-capture.md, verify-poll-skip.json, live-verify.md, docs-check.md.
 - Delivered: goal `goal_f8e1c791` (own-visible-pane model), commits `9c8442c` + `de5229b` + record `74235eb`, pushed; receipts `changes/own-visible-pane/evidence/`.
