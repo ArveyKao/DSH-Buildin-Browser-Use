@@ -31,7 +31,12 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { connect, evaluate, fetchTargets, pressKey, sleep } from './lib/cdp.js'
-import { resolveCdpEndpoint } from './lib/endpoint.js'
+import {
+  CDP_RELAUNCH_REMEDY,
+  ENDPOINT_UNAVAILABLE,
+  EndpointResolutionError,
+  resolveCdpEndpoint,
+} from './lib/endpoint.js'
 import { clickScript, openInSystemBrowser, openPaneInWindow, SNAPSHOT_SCRIPT, typeScript } from './lib/ops.js'
 import { chooseCallerPane, describeTargets, matchVisiblePane, sessionTitle } from './lib/scope.js'
 import { restoreCookiesOnce, snapshotCookies } from './lib/state.js'
@@ -88,14 +93,53 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     ? endpoint
     : async () => (typeof endpoint === 'string' && endpoint.length > 0 ? endpoint : resolveEndpoint())
 
-  /** Fetch the live endpoint's targets; a transport failure drops the cache. */
+  /**
+   * Fetch the live endpoint's targets; a transport failure drops the cache and
+   * becomes a typed backend failure so the tool boundary can render it.
+   */
   async function fetchLiveTargets() {
     const resolved = await endpointProvider()
     try {
       return { endpoint: resolved, targets: await cdp.fetchTargets(resolved) }
     } catch (error) {
       cachedEndpoint = null
-      throw error
+      if (error instanceof EndpointResolutionError) throw error
+      const message = error instanceof Error ? error.message : String(error)
+      throw new EndpointResolutionError(ENDPOINT_UNAVAILABLE, message, {
+        endpoint: resolved,
+        detail: message,
+        remedy: CDP_RELAUNCH_REMEDY,
+      })
+    }
+  }
+
+  /**
+   * Render an endpoint/transport failure as structured text, or return null for
+   * page-level errors (pane, navigation, screenshot), which keep throwing.
+   */
+  function backendFailure(error) {
+    if (!(error instanceof EndpointResolutionError)) return null
+    const message = typeof error.message === 'string' ? error.message : String(error)
+    const detail = typeof error.detail === 'string' ? error.detail : ''
+    return {
+      ok: false,
+      code: error.code,
+      endpoint: error.endpoint ?? null,
+      detail: detail.length === 0 || message.includes(detail) ? message : `${message}: ${detail}`,
+      remedy: typeof error.remedy === 'string' && error.remedy.length > 0
+        ? error.remedy
+        : CDP_RELAUNCH_REMEDY,
+    }
+  }
+
+  /** Wrap a tool body: backend failures resolve as JSON text, other errors throw. */
+  const backendChecked = (execute) => async (args, exec) => {
+    try {
+      return await execute(args, exec)
+    } catch (error) {
+      const failure = backendFailure(error)
+      if (failure === null) throw error
+      return JSON.stringify(failure, null, 2)
     }
   }
 
@@ -282,12 +326,15 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     ...definition,
   })
 
+  /** A text tool that reports CDP backend failures as structured results. */
+  const cdpTool = (definition) => textTool({ ...definition, execute: backendChecked(definition.execute) })
+
   const targetIdParameter = {
     type: 'string',
     description: "Optional CDP target id; it must be the pane visible in this session's view.",
   }
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_targets',
     description: 'List DSH windows, the Session each window shows, the visible pane URL and every '
       + 'webview each window hosts, plus every CDP target. Use it to confirm the built-in browser '
@@ -307,7 +354,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_scope_probe',
     description: 'Report the calling Session, its workspace, every window with the Session it shows, '
       + "each window's visible pane URL and webview count, the pane visible in the caller's view, "
@@ -335,7 +382,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_open',
     description: "Open the browser pane visible in this session's view, optionally loading a URL. "
       + 'Reuses that visible pane; otherwise restores a previously opened pane if its restore '
@@ -367,7 +414,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_attach',
     description: "Report the pane visible in this session's view, without navigating. Attaching is "
       + 'implicit for every other browser tool.',
@@ -381,7 +428,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_navigate',
     description: "Navigate the browser pane visible in this session's view to a URL. When that view "
       + 'has no pane yet, opens one by loading the URL through its visible address bar.',
@@ -435,7 +482,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_snapshot',
     description: "Read the browser pane visible in this session's view: URL, title, visible text, "
       + 'links and form fields.',
@@ -446,7 +493,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_click',
     description: "Click the first element matching a CSS selector in the pane visible in this session's view.",
     parameters: {
@@ -465,7 +512,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_type',
     description: "Set an input value in the pane visible in this session's view and fire "
       + 'input/change, optionally pressing Enter.',
@@ -494,7 +541,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_evaluate',
     description: "Evaluate a JavaScript expression in the pane visible in this session's view and "
       + 'return its value.',
@@ -514,7 +561,7 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     },
   }))
 
-  tools.push(textTool({
+  tools.push(cdpTool({
     name: 'browser_screenshot',
     description: "Capture a PNG of the pane visible in this session's view and save it under "
       + '~/.dsh/browser-state/shots. Fails after 15s with a clear error when that pane is hidden; '

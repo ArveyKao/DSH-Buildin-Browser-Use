@@ -182,6 +182,46 @@ test('nothing valid yields browser_backend_unavailable with probed reasons and r
   assert.deepEqual(Object.keys(error).sort(), ['code', 'detail', 'endpoint', 'remedy'])
 })
 
+test('an unreachable explicit endpoint is backend_unavailable, not a mismatch', async () => {
+  const { fetchJson, calls } = fakeFetchJson({
+    9223: { version: CHROME_VERSION, targets: [DSH_URL_PAGE] },
+  })
+  const error = await resolveCdpEndpoint({
+    configEndpoint: 'http://127.0.0.1:9399',
+    envEndpoint: 'http://127.0.0.1:9223',
+    fetchJson,
+  }).then(() => null, (rejection) => rejection)
+
+  assert.ok(error instanceof EndpointResolutionError)
+  assert.equal(error.code, ENDPOINT_UNAVAILABLE)
+  assert.equal(error.endpoint, 'http://127.0.0.1:9399')
+  assert.match(error.detail, /unreachable/)
+  assert.match(error.message, /config\.cdpEndpoint/)
+  assert.doesNotMatch(error.message, /not the DSH Desktop built-in browser/)
+  assert.match(error.remedy, /osascript -e 'quit app "DeepSeek Harness"'/)
+  assert.match(error.remedy, /curl -s http:\/\/127\.0\.0\.1:9222\/json\/version/)
+  assert.deepEqual(Object.keys(error).sort(), ['code', 'detail', 'endpoint', 'remedy'])
+  // The dead explicit endpoint is not silently replaced by the env candidate.
+  assert.ok(calls.every((url) => url.startsWith('http://127.0.0.1:9399/')))
+})
+
+test('an explicit endpoint whose target list is unreachable is backend_unavailable', async () => {
+  const fetchJson = async (url) => {
+    if (url.endsWith('/json/version')) return CHROME_VERSION
+    throw new Error('connect ECONNREFUSED 127.0.0.1:9222')
+  }
+  const error = await resolveCdpEndpoint({
+    envEndpoint: 'http://127.0.0.1:9222',
+    fetchJson,
+  }).then(() => null, (rejection) => rejection)
+
+  assert.ok(error instanceof EndpointResolutionError)
+  assert.equal(error.code, ENDPOINT_UNAVAILABLE)
+  assert.equal(error.endpoint, 'http://127.0.0.1:9222')
+  assert.match(error.detail, /target list unreachable/)
+  assert.match(error.remedy, /curl -s http:\/\/127\.0\.0\.1:9222\/json\/version/)
+})
+
 test('a request that never settles is bounded by the per-request timeout', async () => {
   let calls = 0
   const fetchJson = () => {
@@ -198,7 +238,11 @@ test('a request that never settles is bounded by the per-request timeout', async
 
   assert.equal(calls, 1)
   assert.ok(error instanceof EndpointResolutionError)
-  assert.equal(error.code, ENDPOINT_MISMATCH)
+  // A silent endpoint never answered, so it is unreachable, not a foreign app.
+  assert.equal(error.code, ENDPOINT_UNAVAILABLE)
+  assert.equal(error.endpoint, 'http://127.0.0.1:9222')
   assert.match(error.detail, /timed out/)
+  assert.match(error.detail, /unreachable/)
+  assert.match(error.remedy, /osascript -e 'quit app "DeepSeek Harness"'/)
   assert.ok(elapsed < 1000, `resolution took ${elapsed} ms despite a 20 ms bound`)
 })
