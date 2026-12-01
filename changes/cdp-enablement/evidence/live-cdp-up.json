@@ -1,0 +1,23 @@
+{
+  "label": "cdp-up-after-launcher",
+  "at": "2026-12-01T04:45:34.674Z",
+  "env_DSH_CDP_ENDPOINT": null,
+  "results": {
+    "browser_status": {
+      "threw": false,
+      "result": "{\n  \"available\": true,\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"identity\": \"Chrome/152.0.7977.130\"\n}"
+    },
+    "browser_open": {
+      "threw": true,
+      "message": "this Session is not attached to a workspace yet, so cookies cannot be stored"
+    },
+    "browser_targets": {
+      "threw": false,
+      "result": "{\n  \"cdpEndpoint\": \"http://127.0.0.1:9222\",\n  \"sessionId\": \"live-backend-matrix\",\n  \"workspace\": null,\n  \"windows\": [\n    {\n      \"pageTargetId\": \"945BDCC9BBA4438C9E76B1C83B68AC93\",\n      \"windowTitle\": \"Analyze S3 bucket currency reports — DeepSeek Harness\",\n      \"currentSessionId\": \"session-83c8dd2e-5a64-4e48-913e-bc2c232696d7\",\n      \"visiblePaneUrl\": \"https://moonton.feishu.cn/wiki/Ipjew4mwriu7L3kOY6PcmYn3nNg\",\n      \"restoring\": true,\n      \"readError\": null,\n      \"webviewCount\": 0,\n      \"paneTargetId\": null,\n      \"paneUrl\": null,\n      \"paneError\": null,\n      \"showsCaller\": false,\n      \"workspaceMatch\": false\n    }\n  ],\n  \"targets\": [\n    {\n      \"id\": \"945BDCC9BBA4438C9E76B1C83B68AC93\",\n      \"type\": \"page\",\n      \"title\": \"Analyze S3 bucket currency reports — DeepSeek Harness\",\n      \"url\": \"dsh-app://app/\",\n      \"parentId\": null,\n      \"hostsPaneOf\": null\n    }\n  ]\n}"
+    },
+    "browser_snapshot": {
+      "threw": true,
+      "message": "this Session is not attached to a workspace yet, so cookies cannot be stored"
+    }
+  }
+}

@@ -36,7 +36,12 @@ Users who want CDP at every launch start DSH through the launcher (or a wrapper
 app generated from it); the hand-made `~/Applications/DSH with CDP.app` shim is
 superseded because the script is versioned and regenerable.
 
-## Live confirmation still owed (c5)
+## Live confirmation
 
-- Launcher dry-run and real relaunch from the current CDP-down state.
-- Normal-launch (no flag) state reports structured unavailable via browser_status.
+- **Normal launch has no CDP (observed 2026-12-01T04:34Z):** DSH pid 41421
+  launched normally (Dock/Finder), argv carries no `--remote-debugging-port`
+  (`live-normal-launch-process.txt`); `curl http://127.0.0.1:9222/json/version`
+  exits 7 (connection refused). Real tool bodies against this live state resolve
+  structured `browser_backend_unavailable` with the relaunch remedy
+  (`live-cdp-down.json`). Confirms: no env/launchctl hook can add the flag.
+- Launcher dry-run and real relaunch: recorded in `live-verify.md` (c5).

@@ -1,0 +1,20 @@
+{
+  "label": "foreign-scan-no-env",
+  "at": "2026-12-01T04:34:42.925Z",
+  "env_DSH_CDP_ENDPOINT": null,
+  "results": {
+    "browser_status": "TOOL NOT PRESENT",
+    "browser_open": {
+      "threw": false,
+      "result": "{\n  \"ok\": false,\n  \"code\": \"browser_backend_unavailable\",\n  \"endpoint\": null,\n  \"detail\": \"No DSH Desktop CDP endpoint answered on any probed port: Probed 11 endpoints: http://127.0.0.1:9222 (Browser \\\"Chrome/158.0.8127.88\\\" has no DSH page target (page titles: \\\"about:blank\\\")); http://127.0.0.1:9223 (unreachable: fetch failed); http://127.0.0.1:9224 (unreachable: fetch failed); http://127.0.0.1:9225 (unreachable: fetch failed); http://127.0.0.1:9226 (unreachable: fetch failed); http://127.0.0.1:9227 (unreachable: fetch failed); http://127.0.0.1:9228 (unreachable: fetch failed); http://127.0.0.1:9229 (unreachable: fetch failed); http://127.0.0.1:9230 (unreachable: fetch failed); http://127.0.0.1:9231 (unreachable: fetch failed); http://127.0.0.1:9232 (unreachable: fetch failed)\",\n  \"remedy\": \"Relaunch DSH Desktop with CDP enabled: osascript -e 'quit app \\\"DeepSeek Harness\\\"'; once it has exited, run nohup \\\"/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness\\\" --remote-debugging-port=9222 >/tmp/dsh-cdp.log 2>&1 & Then verify the endpoint with: curl -s http://127.0.0.1:9222/json/version\"\n}"
+    },
+    "browser_targets": {
+      "threw": false,
+      "result": "{\n  \"ok\": false,\n  \"code\": \"browser_backend_unavailable\",\n  \"endpoint\": null,\n  \"detail\": \"No DSH Desktop CDP endpoint answered on any probed port: Probed 11 endpoints: http://127.0.0.1:9222 (Browser \\\"Chrome/158.0.8127.88\\\" has no DSH page target (page titles: \\\"about:blank\\\")); http://127.0.0.1:9223 (unreachable: fetch failed); http://127.0.0.1:9224 (unreachable: fetch failed); http://127.0.0.1:9225 (unreachable: fetch failed); http://127.0.0.1:9226 (unreachable: fetch failed); http://127.0.0.1:9227 (unreachable: fetch failed); http://127.0.0.1:9228 (unreachable: fetch failed); http://127.0.0.1:9229 (unreachable: fetch failed); http://127.0.0.1:9230 (unreachable: fetch failed); http://127.0.0.1:9231 (unreachable: fetch failed); http://127.0.0.1:9232 (unreachable: fetch failed)\",\n  \"remedy\": \"Relaunch DSH Desktop with CDP enabled: osascript -e 'quit app \\\"DeepSeek Harness\\\"'; once it has exited, run nohup \\\"/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness\\\" --remote-debugging-port=9222 >/tmp/dsh-cdp.log 2>&1 & Then verify the endpoint with: curl -s http://127.0.0.1:9222/json/version\"\n}"
+    },
+    "browser_snapshot": {
+      "threw": false,
+      "result": "{\n  \"ok\": false,\n  \"code\": \"browser_backend_unavailable\",\n  \"endpoint\": null,\n  \"detail\": \"No DSH Desktop CDP endpoint answered on any probed port: Probed 11 endpoints: http://127.0.0.1:9222 (Browser \\\"Chrome/158.0.8127.88\\\" has no DSH page target (page titles: \\\"about:blank\\\")); http://127.0.0.1:9223 (unreachable: fetch failed); http://127.0.0.1:9224 (unreachable: fetch failed); http://127.0.0.1:9225 (unreachable: fetch failed); http://127.0.0.1:9226 (unreachable: fetch failed); http://127.0.0.1:9227 (unreachable: fetch failed); http://127.0.0.1:9228 (unreachable: fetch failed); http://127.0.0.1:9229 (unreachable: fetch failed); http://127.0.0.1:9230 (unreachable: fetch failed); http://127.0.0.1:9231 (unreachable: fetch failed); http://127.0.0.1:9232 (unreachable: fetch failed)\",\n  \"remedy\": \"Relaunch DSH Desktop with CDP enabled: osascript -e 'quit app \\\"DeepSeek Harness\\\"'; once it has exited, run nohup \\\"/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness\\\" --remote-debugging-port=9222 >/tmp/dsh-cdp.log 2>&1 & Then verify the endpoint with: curl -s http://127.0.0.1:9222/json/version\"\n}"
+    }
+  }
+}

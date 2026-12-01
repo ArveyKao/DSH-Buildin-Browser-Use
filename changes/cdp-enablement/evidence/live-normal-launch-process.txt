@@ -1,0 +1,4 @@
+  PID COMMAND
+41421 /Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness
+
+curl 9222 exit: 7

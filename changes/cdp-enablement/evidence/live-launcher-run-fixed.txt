@@ -1,0 +1,5 @@
+Quitting DSH Desktop gracefully: osascript -e 'quit app "DeepSeek Harness"'
+Launching DSH Desktop with CDP on port 9222 (log: /tmp/dsh-cdp.log)
+Waiting up to 30s for http://127.0.0.1:9222/json/version ...
+CDP endpoint is up on http://127.0.0.1:9222 (Browser: Chrome/152.0.7977.130).
+launcher exit=0

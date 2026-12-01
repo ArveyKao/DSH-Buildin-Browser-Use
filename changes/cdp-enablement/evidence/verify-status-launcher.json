@@ -1,0 +1,37 @@
+{
+  "attempt_id": "run_7d0f069c2ffc4858af72c0bc0dd66912",
+  "at": "2026-12-01T04:37:38.550Z",
+  "done_check": "node --check index.js && for f in lib/*.js; do node --check \"$f\"; done && bash -n scripts/launch-dsh-cdp.sh && node --test",
+  "passed": true,
+  "results": [
+    {
+      "command": "node --check index.js && for f in lib/*.js; do node --check \"$f\"; done && bash -n scripts/launch-dsh-cdp.sh && node --test",
+      "exit_code": 0,
+      "timed_out": false,
+      "output_tail": "orkspace (2.259083ms)\n✔ a failed setCookies is retried instead of being marked restored (2.213416ms)\n✔ cookie files are isolated per workspace (0.936334ms)\n✔ a malformed snapshot never overwrites an existing cookie file (0.873209ms)\n✔ an empty cookie list is persisted as a real empty snapshot (0.681208ms)\n✔ a corrupt cookie file loads as empty (0.7435ms)\n✔ cookie files are written with private permissions (0.837875ms)\n✔ browser_status reports available with endpoint and identity, with no side effects (0.8085ms)\n✔ browser_status reports an unavailable backend with code, reason and a full remedy (0.2005ms)\n✔ browser_status passes through browser_endpoint_mismatch and still points at the launcher (0.0865ms)\n✔ launcher is bash-syntax clean (13.118125ms)\n✔ launcher --dry-run prints the plan and exits 0 without acting (6.077834ms)\n✔ launcher --port override is used consistently in the dry run (5.759125ms)\n✔ parseCurrentSession reads the session bridge value (0.470541ms)\n✔ parseCurrentSession rejects unusable values (0.070417ms)\n✔ window shell returns the visible address-bar value with the session id (0.676708ms)\n✔ window shell reports a visible Restore page screen (0.264ms)\n✔ window shell ignores hidden or inexact Restore page affordances (0.832209ms)\n✔ window shell skips hidden-only address bars (0.209291ms)\n✔ window shell keeps an empty visible bar empty (0.209667ms)\n✔ parseWindowShell maps an empty bar to a null visible URL (0.075209ms)\n✔ parseWindowShell reports the restore screen only for a true flag (0.058709ms)\n✔ parseVisiblePaneUrl trims and rejects empty values (0.071333ms)\n✔ readWindows picks the URL-matched webview, not the first one (0.221ms)\n✔ readWindows has no first-webview fallback when the visible bar matches no view (0.059833ms)\n✔ readWindows reports a restore screen (bar value, no webview) as no pane (0.089584ms)\n✔ readWindows reports the restore screen and ignores a coincidental URL match (0.046375ms)\n✔ readWindows without a restore screen still matches that same URL (0.041875ms)\n✔ readWindows clears the visible URL when only a hidden bar exists (0.036209ms)\n✔ readWindows maps an empty visible bar to a null URL (0.02925ms)\n✔ readWindows evaluates once per window and keeps views per window (0.05325ms)\n✔ readWindows reports a shell read error and chooses no pane (0.075083ms)\n✔ CAPTURE_PROBE_TIMEOUT_MS exports the documented 2.5s bound (0.015625ms)\n✔ probeCaptureCompletion reports a completing 1×1 PNG capture and closes its session (0.139333ms)\n✔ probeCaptureCompletion returns false at the cap and still closes the session (0.053ms)\n✔ probeCaptureCompletion treats a throwing send as no capture and closes (0.048208ms)\n✔ probeCaptureCompletion treats a rejecting send as no capture and closes (0.046458ms)\n✔ probeCaptureCompletion treats a connect error as no capture (0.031708ms)\n✔ selectPane chooses a sole URL match without probing (0.040708ms)\n✔ selectPane reports no pane and no error when no webview matches the bar (0.031833ms)\n✔ selectPane picks the one same-URL pane whose capture completes (11.232125ms)\n✔ selectPane reports no-capture when no same-URL pane completes, never a guess (0.139625ms)\n✔ selectPane reports ambiguous when several same-URL panes complete (0.068084ms)\n✔ selectPane probes same-URL candidates in parallel (10.399208ms)\n✔ readWindows disambiguates identical URLs by the completing capture (6.563708ms)\n✔ readWindows reports ambiguous identical URLs instead of the first target (0.13475ms)\n✔ readWindows reports no-capture when no same-URL pane completes (6.569167ms)\n✔ readWindows does not probe a restore screen even when two views share its URL (0.075833ms)\n✔ readWindows does not probe a sole URL match (0.077417ms)\n✔ readWindows with probe:false leaves same-URL ambiguity unidentified without probing (0.065875ms)\n✔ readWindows with an explicit probe:true still disambiguates identical URLs (5.462959ms)\nℹ tests 143\nℹ suites 0\nℹ pass 143\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 645.499709\n"
+    }
+  ],
+  "files": [
+    "README.md",
+    "docs/DETAIL.md",
+    "index.js",
+    "tests/plugin.test.js",
+    "scripts/launch-dsh-cdp.sh",
+    "tests/status.test.js"
+  ],
+  "out_of_scope": [
+    "tests/plugin.test.js"
+  ],
+  "before": {
+    "base": "1e5200ca20eca7a436b602ba61e45c3d5d1ef89d",
+    "passed": false,
+    "results": [
+      {
+        "command": "node --check index.js && for f in lib/*.js; do node --check \"$f\"; done && bash -n scripts/launch-dsh-cdp.sh && node --test",
+        "exit_code": 127,
+        "timed_out": false,
+        "output_tail": "bash: scripts/launch-dsh-cdp.sh: No such file or directory\n"
+      }
+    ]
+  }
+}

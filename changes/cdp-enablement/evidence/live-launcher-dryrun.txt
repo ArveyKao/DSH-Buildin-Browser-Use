@@ -1,0 +1,10 @@
+[dry-run] Probe CDP identity on port 9222:
+[dry-run]   curl -s http://127.0.0.1:9222/json/version   (expect a Chrome/Electron Browser)
+[dry-run]   curl -s http://127.0.0.1:9222/json/list      (expect a dsh-app:// page or a ' — DeepSeek Harness' title)
+[dry-run] If DSH is already running and identity-valid, it would print 'already running' and exit 0 without restarting.
+[dry-run] Otherwise it would quit DSH: osascript -e 'quit app "DeepSeek Harness"'
+[dry-run] Then poll up to 15s for the process to exit (never force-kill).
+[dry-run] Then launch: nohup "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" --remote-debugging-port=9222 >/tmp/dsh-cdp.log 2>&1 &
+[dry-run] Then bring it forward: open -a "DeepSeek Harness"
+[dry-run] Then poll up to 30s: curl -s http://127.0.0.1:9222/json/version
+[dry-run] No action was taken.

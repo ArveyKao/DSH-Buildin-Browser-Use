@@ -1,0 +1,20 @@
+{
+  "label": "foreign-explicit-env",
+  "at": "2026-12-01T04:34:43.007Z",
+  "env_DSH_CDP_ENDPOINT": "http://127.0.0.1:9222",
+  "results": {
+    "browser_status": "TOOL NOT PRESENT",
+    "browser_open": {
+      "threw": false,
+      "result": "{\n  \"ok\": false,\n  \"code\": \"browser_endpoint_mismatch\",\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"detail\": \"DSH_CDP_ENDPOINT points at http://127.0.0.1:9222, which is not the DSH Desktop built-in browser: Browser \\\"Chrome/158.0.8127.88\\\" has no DSH page target (page titles: \\\"about:blank\\\")\",\n  \"remedy\": \"Point config.cdpEndpoint (or DSH_CDP_ENDPOINT) at the real DSH Desktop CDP endpoint, or remove it so the resolver scans ports 9222-9232. Verify a candidate with: curl -s http://127.0.0.1:9222/json/version\"\n}"
+    },
+    "browser_targets": {
+      "threw": false,
+      "result": "{\n  \"ok\": false,\n  \"code\": \"browser_endpoint_mismatch\",\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"detail\": \"DSH_CDP_ENDPOINT points at http://127.0.0.1:9222, which is not the DSH Desktop built-in browser: Browser \\\"Chrome/158.0.8127.88\\\" has no DSH page target (page titles: \\\"about:blank\\\")\",\n  \"remedy\": \"Point config.cdpEndpoint (or DSH_CDP_ENDPOINT) at the real DSH Desktop CDP endpoint, or remove it so the resolver scans ports 9222-9232. Verify a candidate with: curl -s http://127.0.0.1:9222/json/version\"\n}"
+    },
+    "browser_snapshot": {
+      "threw": false,
+      "result": "{\n  \"ok\": false,\n  \"code\": \"browser_endpoint_mismatch\",\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"detail\": \"DSH_CDP_ENDPOINT points at http://127.0.0.1:9222, which is not the DSH Desktop built-in browser: Browser \\\"Chrome/158.0.8127.88\\\" has no DSH page target (page titles: \\\"about:blank\\\")\",\n  \"remedy\": \"Point config.cdpEndpoint (or DSH_CDP_ENDPOINT) at the real DSH Desktop CDP endpoint, or remove it so the resolver scans ports 9222-9232. Verify a candidate with: curl -s http://127.0.0.1:9222/json/version\"\n}"
+    }
+  }
+}

@@ -1,0 +1,3 @@
+[59391:1201/124111.559509:ERROR:chrome/browser/process_singleton_posix.cc:369] Failed to create /Users/mt/Library/Application Support/@deepseek-ai/dsh-desktop/SingletonLock: File exists (17)
+
+DevTools listening on ws://127.0.0.1:9222/devtools/browser/5010096a-c62c-4aa6-a322-ce5499dce1aa

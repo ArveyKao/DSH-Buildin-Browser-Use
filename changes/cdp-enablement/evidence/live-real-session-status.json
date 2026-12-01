@@ -1,0 +1,108 @@
+[
+ {
+  "type": "developer/message",
+  "seq": 2125,
+  "time": 1796100355720,
+  "data": {
+   "turn": 27,
+   "step": 1,
+   "message": {
+    "source": {
+     "kind": "tool-registry"
+    },
+    "content": [
+     {
+      "type": "tool-addition",
+      "toolName": "browser_status"
+     }
+    ],
+    "role": "developer",
+    "id": "7aedbb71-98bf-4fa8-81d3-5f1c62f9cc9f"
+   },
+   "headerSeq": 2124
+  },
+  "surfaceOp": "append"
+ },
+ {
+  "type": "tool/call",
+  "seq": 2127,
+  "time": 1796100359402,
+  "data": {
+   "turn": 27,
+   "step": 1,
+   "callId": "call_00_NCWid7sofWP7xPi4AGBb1301",
+   "name": "browser_status",
+   "arguments": "{}"
+  }
+ },
+ {
+  "type": "tool/result",
+  "seq": 2128,
+  "time": 1796100359414,
+  "data": {
+   "turn": 27,
+   "step": 1,
+   "message": {
+    "role": "tool",
+    "source": {
+     "kind": "tool",
+     "callId": "call_00_NCWid7sofWP7xPi4AGBb1301"
+    },
+    "toolCallId": "call_00_NCWid7sofWP7xPi4AGBb1301",
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"available\": true,\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"identity\": \"Chrome/152.0.7977.130\"\n}"
+     }
+    ],
+    "isError": false,
+    "id": "006ccd1e-80c1-4347-ae3a-a878e8f544db"
+   }
+  },
+  "sourceEventSeqs": [
+   2127
+  ],
+  "surfaceOp": "append"
+ },
+ {
+  "type": "tool/call",
+  "seq": 2140,
+  "time": 1796100384448,
+  "data": {
+   "turn": 28,
+   "step": 1,
+   "callId": "call_00_ET_CaFzTRIAndDxnzStcFro1765",
+   "name": "browser_status",
+   "arguments": "{}"
+  }
+ },
+ {
+  "type": "tool/result",
+  "seq": 2141,
+  "time": 1796100384461,
+  "data": {
+   "turn": 28,
+   "step": 1,
+   "message": {
+    "role": "tool",
+    "source": {
+     "kind": "tool",
+     "callId": "call_00_ET_CaFzTRIAndDxnzStcFro1765"
+    },
+    "toolCallId": "call_00_ET_CaFzTRIAndDxnzStcFro1765",
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"available\": true,\n  \"endpoint\": \"http://127.0.0.1:9222\",\n  \"identity\": \"Chrome/152.0.7977.130\"\n}"
+     }
+    ],
+    "isError": false,
+    "id": "e630c857-9da4-4d58-bc77-027c88fc6de2"
+   }
+  },
+  "sourceEventSeqs": [
+   2140
+  ],
+  "surfaceOp": "append"
+ }
+]

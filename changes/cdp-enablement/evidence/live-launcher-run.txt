@@ -1,0 +1,8 @@
+Quitting DSH Desktop gracefully: osascript -e 'quit app "DeepSeek Harness"'
+Launching DSH Desktop with CDP on port 9222 (log: /tmp/dsh-cdp.log)
+Waiting up to 30s for http://127.0.0.1:9222/json/version ...
+ERROR: CDP did not answer as DSH on http://127.0.0.1:9222/json/version within 30s.
+The relaunch flag did not take effect. Log: /tmp/dsh-cdp.log
+Confirm DSH Desktop started with --remote-debugging-port=9222, then retry.
+
+[owner note] The "launcher exit=0" line above is tee's exit status (pipe masking); the script itself exited 1 via its loud-failure path. Root cause found live: open -a immediately after nohup raced the Electron SingletonLock; the flagged nohup instance logged "Failed to create SingletonLock: File exists" and died, the unflagged open -a instance (pid 59393) survived. Fix dispatched: tsk_257d4289 (single launch, activate only after identity verify).
