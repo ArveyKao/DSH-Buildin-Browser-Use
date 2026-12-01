@@ -119,6 +119,11 @@ test('fetchTargets explains a missing CDP endpoint', async (t) => {
     fetchTargets('http://127.0.0.1:9222'),
     /Cannot reach the CDP endpoint at http:\/\/127\.0\.0\.1:9222 \(connect ECONNREFUSED/,
   )
+  await assert.rejects(fetchTargets('http://127.0.0.1:9222'), (error) => {
+    assert.match(error.message, /scripts\/launch-dsh-cdp\.sh/)
+    assert.doesNotMatch(error.message, /DSH with CDP/)
+    return true
+  })
 })
 
 test('fetchTargets rejects HTTP failures', async (t) => {
