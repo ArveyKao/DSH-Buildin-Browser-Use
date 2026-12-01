@@ -96,6 +96,7 @@ The HTTP cache stays in memory and does not survive restarts — cookies only.
 
 | Tool | Purpose |
 |---|---|
+| `browser_status` | Report backend availability, endpoint and `Browser` identity, or a structured failure (`code`, `reason`, `remedy`); read-only — never restores cookies, opens a pane or navigates |
 | `browser_targets` | List windows, the Session each shows, each window's visible pane URL and webview count, and every CDP target |
 | `browser_scope_probe` | Same mapping plus the pane visible in the caller's view and why it was chosen |
 | `browser_open` | Open the pane visible in this session's view, optionally loading a URL (the URL is required when no visible pane exists yet); a restore screen is restored first |
@@ -112,6 +113,47 @@ Pane tools default to the pane visible in the calling Session's view. Where a
 tool takes an optional `targetId`, it must name that same pane; an unknown id, a
 non-pane target, or any other webview is rejected with an error.
 
+## Backend status and CDP enablement
+
+`browser_status` reports whether the CDP backend is reachable and
+identity-verified, without touching any page. Call it first when a browser tool
+fails, to tell an absent backend from a page problem.
+
+- Available: `{ "available": true, "endpoint": "http://127.0.0.1:9222", "identity": "Chrome/…" }`.
+- Unavailable: `{ "available": false, "endpoint": …, "code": …, "reason": …, "remedy": … }`.
+  `code` is `browser_backend_unavailable` (nothing answered on the probed ports)
+  or `browser_endpoint_mismatch` (an explicit endpoint answered but it is
+  another app, not DSH Desktop); `reason` is the resolver's detail; `remedy`
+  carries the literal relaunch command, the
+  `curl -s http://127.0.0.1:9222/json/version` self-check, and a pointer to
+  `scripts/launch-dsh-cdp.sh`.
+
+It never restores or persists cookies, opens a pane or navigates.
+
+### Endpoint resolution
+
+The resolver tries, in order: `config.cdpEndpoint` (from the bundle patch), then
+the `DSH_CDP_ENDPOINT` environment variable, then a scan of ports 9222–9232.
+Every candidate is identity-verified before it is used — `GET /json/version`
+must report a Chrome/Electron `Browser`, and `GET /json/list` must contain a page
+target DSH owns (a `dsh-app://` URL or a ` — DeepSeek Harness` title). A foreign
+Chromium endpoint is never returned.
+
+### The maintained launcher
+
+A normal DSH relaunch drops `--remote-debugging-port`, so the browser tools fail
+until it is restarted with the flag. `scripts/launch-dsh-cdp.sh` is the
+maintained remedy (macOS builtins only, no dependencies):
+
+- If CDP is already up on the port and identity-valid, it prints "already
+  running" and exits 0 — it never restarts a working instance.
+- Otherwise it quits DSH gracefully, waits (bounded ~15s) for the process to
+  exit, relaunches with `--remote-debugging-port=9222`, brings the app forward,
+  then polls `/json/version` (bounded ~30s) and fails loudly with the log path
+  if the flag did not take effect. It never force-kills.
+- `--dry-run` prints every action without executing any; `--port N` overrides
+  the default 9222 consistently in the launch flag and the checks.
+
 ## Arming
 
 1. Link this directory into the DSH desktop profile as
@@ -121,14 +163,18 @@ non-pane target, or any other webview is rejected with an error.
 2. The package declares `dsh.bundle.patch` → `cordis.patch.yml`; that patch
    inserts the plugin with id `workspace-browser` and `config.cdpEndpoint`
    (`http://127.0.0.1:9222` by default).
-3. Launch DSH through the **"DSH with CDP"** launcher, or directly:
+3. (Re)launch DSH with CDP enabled through the maintained launcher,
+   `scripts/launch-dsh-cdp.sh` (it refuses to restart a working instance and
+   verifies the endpoint), or run the same binary yourself with
+   `--remote-debugging-port=9222`:
 
    ```
    "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" --remote-debugging-port=9222
    ```
 
-4. Confirm the endpoint with `curl http://127.0.0.1:9222/json/version`; the
-   `browser_*` tools then appear.
+4. `browser_status` reports the backend and its `Browser` identity; the
+   `browser_*` tools then work. Confirm manually with
+   `curl -s http://127.0.0.1:9222/json/version`.
 
 Disarm by removing the patch entry and restarting DSH. Full steps, selection
 order and failure behavior: [docs/DETAIL.md](docs/DETAIL.md).
@@ -168,7 +214,8 @@ node --test
 matching, capture-completion disambiguation of identical URLs (probe bounds,
 parallelism, session closure, clear pane errors), restore-screen detection (shell
 read and opener), the screenshot timeout and cookie state (no browser, no
-network).
+network), plus `browser_status` (available/unavailable, no cookie or pane side
+effects) and `scripts/launch-dsh-cdp.sh` (`bash -n` and `--dry-run`).
 
 ## License
 

@@ -17,6 +17,7 @@ snapshots remain per workspace (see below).
 
 | Tool | Purpose |
 |---|---|
+| `browser_status` | Report backend availability, endpoint and `Browser` identity, or a structured failure (`code`, `reason`, `remedy`); read-only |
 | `browser_targets` | List windows, the Session each shows, each window's visible pane URL and webview count, and every CDP target |
 | `browser_scope_probe` | Same mapping plus the pane visible in the caller's view and why it was chosen |
 | `browser_open` | Open the pane visible in this session's view, optionally loading a URL (the URL is required when no visible pane exists yet); a restore screen is restored first |
@@ -186,8 +187,10 @@ tool output shows `persisted: -1` and a failed restore shows
 
 ## Failure behavior
 
-- A missing CDP endpoint fails every tool with an explicit
-  `--remote-debugging-port` / "DSH with CDP" launcher error; no page is touched.
+- A missing CDP endpoint fails every tool with a structured error naming the
+  `--remote-debugging-port` flag and the maintained `scripts/launch-dsh-cdp.sh`
+  launcher; no page is touched. `browser_status` reports the same state without
+  opening or navigating anything.
 - An invalid or non-pane `targetId` fails instead of silently opening another pane.
 - An explicit `targetId` that is not the caller's own visible pane (including
   another view's webview in the same window) fails instead of driving it.
@@ -205,6 +208,60 @@ tool output shows `persisted: -1` and a failed restore shows
 - Read errors for individual windows are reported in `browser_targets` /
   `browser_scope_probe` (`readError`) instead of aborting the whole listing.
 
+## Backend status and CDP enablement
+
+`browser_status` (no parameters) reports backend state **without side effects**:
+it never restores or persists cookies, opens a pane or navigates. Its result is
+JSON:
+
+- On success: `{ "available": true, "endpoint": "http://127.0.0.1:9222", "identity": "Chrome/…" }`,
+  where `identity` is the `Browser` string from `/json/version`.
+- On failure: `{ "available": false, "endpoint": …, "code": …, "reason": …, "remedy": … }`.
+  `code` is one of the resolver's typed errors, `reason` is its `detail`, and
+  `remedy` combines the resolver remedy with a pointer to the maintained
+  launcher.
+
+| Code | Meaning |
+|---|---|
+| `browser_backend_unavailable` | No endpoint in the probe range answered as DSH Desktop (nothing listening, or a transport failure). |
+| `browser_endpoint_mismatch` | An explicit `config.cdpEndpoint` / `DSH_CDP_ENDPOINT` answered, but it is another app — never DSH Desktop. |
+
+The `browser_backend_unavailable` remedy carries the literal relaunch command
+(`osascript -e 'quit app "DeepSeek Harness"'` then the binary with
+`--remote-debugging-port=9222`), the `curl -s http://127.0.0.1:9222/json/version`
+self-check, and a pointer to `scripts/launch-dsh-cdp.sh`.
+
+### Endpoint resolution order and identity
+
+The resolver tries, in order: `config.cdpEndpoint` (bundle patch), then the
+`DSH_CDP_ENDPOINT` environment variable, then a scan of ports 9222–9232. An
+explicit candidate that fails verification is never silently replaced by a scan
+result. Every candidate is identity-verified before use: `GET /json/version`
+must report a `Browser` containing `Chrome` or `Electron`, and `GET /json/list`
+must contain a `page` target DSH owns — a `dsh-app://` URL or a
+` — DeepSeek Harness` title. A foreign Chromium endpoint is never returned.
+
+### The maintained launcher
+
+A normal DSH relaunch drops `--remote-debugging-port`, so every browser tool
+fails until it is restarted with the flag. `scripts/launch-dsh-cdp.sh` replaces
+any hand-made app shim (macOS builtins only, zero dependencies):
+
+- If CDP is already up on the port and identity-valid (a `dsh-app://` page or the
+  ` — DeepSeek Harness` title), it prints "already running" and exits 0. It never
+  restarts a working instance.
+- Otherwise it quits DSH gracefully (`osascript -e 'quit app "DeepSeek Harness"'`),
+  polls up to ~15s for the process to exit (it never force-kills — if DSH refuses
+  to quit it says so and exits 1), launches
+  `nohup "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" --remote-debugging-port=9222`
+  with output at `/tmp/dsh-cdp.log`, brings the app forward with
+  `open -a "DeepSeek Harness"`, then polls `/json/version` up to ~30s. On success
+  it prints the `Browser` string and exits 0; on timeout it fails loudly with the
+  log path and exits 1.
+- `--dry-run` prints every action it would take and executes none (exit 0);
+  `--port N` overrides the default 9222 consistently in the launch flag and the
+  checks.
+
 ## Arming
 
 `package.json` declares `dsh.bundle.patch` → `cordis.patch.yml`. That patch is the
@@ -216,10 +273,12 @@ by default).
    copy it where DSH loads local bundles; it has no dependencies to install).
 2. Restart DSH so the Host plugin loads alongside its `tools` service; the
    `browser_*` tools appear.
-3. Launch DSH Desktop through the **"DSH with CDP"** launcher, i.e. with
-   `--remote-debugging-port=9222`. Confirm with
-   `curl http://127.0.0.1:9222/json/version`; without the flag the tools fail with the
-   endpoint error instead of acting on the wrong page.
+3. (Re)launch DSH Desktop with `--remote-debugging-port=9222` through the
+   maintained launcher `scripts/launch-dsh-cdp.sh` (it refuses to restart a
+   working instance and verifies the endpoint), or the same binary directly.
+   Without the flag the tools fail with the structured endpoint error instead of
+   acting on the wrong page. Confirm with `browser_status`, or manually with
+   `curl -s http://127.0.0.1:9222/json/version`.
 
 Disarm by removing the inserted patch entry and restarting DSH.
 

@@ -19,6 +19,7 @@ test('apply registers the documented tool set without touching CDP', () => {
   apply(ctx, {})
 
   assert.deepEqual(tools.map((tool) => tool.name), [
+    'browser_status',
     'browser_targets',
     'browser_scope_probe',
     'browser_open',

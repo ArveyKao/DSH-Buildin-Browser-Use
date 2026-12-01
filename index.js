@@ -35,6 +35,7 @@ import {
   CDP_RELAUNCH_REMEDY,
   ENDPOINT_UNAVAILABLE,
   EndpointResolutionError,
+  fetchCdpJson,
   resolveCdpEndpoint,
 } from './lib/endpoint.js'
 import { clickScript, openInSystemBrowser, openPaneInWindow, SNAPSHOT_SCRIPT, typeScript } from './lib/ops.js'
@@ -69,11 +70,15 @@ async function resolveEndpoint(configEndpoint) {
 const SCREENSHOT_TIMEOUT_MS = 15000
 const SCREENSHOT_TIMED_OUT = Symbol('screenshot-timed-out')
 
+/** Maintained in-repo relaunch path advertised by `browser_status` failures. */
+const LAUNCHER_POINTER = 'Or run the maintained launcher from this repository: scripts/launch-dsh-cdp.sh'
+
 /** CDP operations the tools use; tests replace this bundle with doubles. */
 const DEFAULT_CDP = {
   connect,
   evaluate,
   fetchTargets,
+  fetchVersion: (endpoint) => fetchCdpJson(`${endpoint}/json/version`),
   openInSystemBrowser,
   openPaneInWindow,
   pressKey,
@@ -87,8 +92,15 @@ const DEFAULT_CDP = {
  * @param endpoint - fixed CDP URL (tests) or a provider that lazily resolves
  *   and identity-verifies the live endpoint.
  * @param cdp - CDP operations; production uses `DEFAULT_CDP`.
+ * @param cookieState - cookie snapshot helpers; tests inject spies to prove
+ *   `browser_status` has no cookie side effects.
  */
-export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
+export function createTools({
+  ctx,
+  endpoint,
+  cdp = DEFAULT_CDP,
+  cookieState = { restoreCookiesOnce, snapshotCookies },
+} = {}) {
   const endpointProvider = typeof endpoint === 'function'
     ? endpoint
     : async () => (typeof endpoint === 'string' && endpoint.length > 0 ? endpoint : resolveEndpoint())
@@ -299,14 +311,14 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     try {
       let restored = 'skipped'
       try {
-        restored = await restoreCookiesOnce(session, scope.workspace)
+        restored = await cookieState.restoreCookiesOnce(session, scope.workspace)
       } catch {
         restored = 'failed'
       }
       const value = await callback(session, { pane, workspace: scope.workspace, opened })
       let persisted = 0
       try {
-        persisted = await snapshotCookies(session, scope.workspace)
+        persisted = await cookieState.snapshotCookies(session, scope.workspace)
       } catch {
         persisted = -1
       }
@@ -333,6 +345,49 @@ export function createTools({ ctx, endpoint, cdp = DEFAULT_CDP } = {}) {
     type: 'string',
     description: "Optional CDP target id; it must be the pane visible in this session's view.",
   }
+
+  tools.push(textTool({
+    name: 'browser_status',
+    description: 'Report whether the DSH Desktop CDP backend is reachable and identity-verified, '
+      + 'with its endpoint and Browser identity, or a structured failure carrying a code, reason and '
+      + 'one-step remedy. Read-only: it never restores cookies, opens a pane or navigates. Call it '
+      + 'first when a browser tool fails, to tell an absent backend from a page problem.',
+    async execute() {
+      let endpoint
+      try {
+        endpoint = await endpointProvider()
+        const version = await cdp.fetchVersion(endpoint)
+        const identity = typeof version?.Browser === 'string' ? version.Browser : ''
+        return JSON.stringify({ available: true, endpoint, identity }, null, 2)
+      } catch (error) {
+        const typed = error instanceof EndpointResolutionError
+          ? error
+          : new EndpointResolutionError(
+            ENDPOINT_UNAVAILABLE,
+            error instanceof Error ? error.message : String(error),
+            {
+              endpoint: endpoint ?? null,
+              detail: error instanceof Error ? error.message : String(error),
+              remedy: CDP_RELAUNCH_REMEDY,
+            },
+          )
+        // `reason` is the resolver's own `detail`, verbatim.
+        const reason = typeof typed.detail === 'string' && typed.detail.length > 0
+          ? typed.detail
+          : (typeof typed.message === 'string' ? typed.message : String(typed))
+        const baseRemedy = typeof typed.remedy === 'string' && typed.remedy.length > 0
+          ? typed.remedy
+          : CDP_RELAUNCH_REMEDY
+        return JSON.stringify({
+          available: false,
+          endpoint: typed.endpoint ?? null,
+          code: typed.code,
+          reason,
+          remedy: `${baseRemedy} ${LAUNCHER_POINTER}`,
+        }, null, 2)
+      }
+    },
+  }))
 
   tools.push(cdpTool({
     name: 'browser_targets',
