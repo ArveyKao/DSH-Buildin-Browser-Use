@@ -180,20 +180,57 @@ test('browser_click reports not-found and dispatches nothing when the selector m
   assert.equal(mouseEvents(h.session).length, 0)
 })
 
-test('browser_key maps a letter and modifier list to a trusted keyDown/keyUp', async () => {
+test('browser_click dispatches nothing for a zero-size element', async () => {
+  // `elementPoint` reports a zero-size rect as { found: false } (see ops.test.js);
+  // the tool must then never dispatch a trusted event at the viewport corner.
+  const h = harness({ points: { '#zero': { found: false } } })
+  const output = await h.tool('browser_click').execute({ selector: '#zero' }, EXEC)
+
+  assert.match(output, /^Click #zero: not-found \| cookies persisted: 0$/)
+  assert.equal(h.state.clicks.length, 0)
+  assert.equal(mouseEvents(h.session).length, 0)
+})
+
+test('browser_key uppercases the derived text under Shift', async () => {
   const h = harness()
-  const output = await h.tool('browser_key').execute({ key: 'a', modifiers: ['Shift', 'Control'] }, EXEC)
+  const output = await h.tool('browser_key').execute({ key: 'a', modifiers: ['Shift'] }, EXEC)
 
   assert.match(output, /^Key a: pressed \| cookies persisted: 0$/)
   assert.deepEqual(h.state.keys, [
-    { key: 'a', code: 'KeyA', virtualKeyCode: 65, text: 'a', modifiers: 10 },
+    { key: 'a', code: 'KeyA', virtualKeyCode: 65, text: 'A', modifiers: 8 },
   ])
   const events = keyEvents(h.session)
   assert.deepEqual(events.map((params) => params.type), ['keyDown', 'keyUp'])
-  assert.equal(events[0].modifiers, 10)
-  assert.equal(events[0].text, 'a')
+  assert.equal(events[0].modifiers, 8)
+  assert.equal(events[0].text, 'A')
   assert.equal(events[0].windowsVirtualKeyCode, 65)
   assert.equal(events[1].text, undefined)
+})
+
+test('browser_key drops the derived text under Control or Meta shortcuts', async () => {
+  for (const modifier of ['Control', 'Meta']) {
+    const h = harness()
+    await h.tool('browser_key').execute({ key: 'a', modifiers: [modifier] }, EXEC)
+
+    const [down, up] = keyEvents(h.session)
+    assert.equal(down.key, 'a')
+    assert.equal(down.text, undefined, `${modifier}+a must not insert a character`)
+    assert.equal(down.unmodifiedText, undefined)
+    assert.equal(up.text, undefined)
+  }
+})
+
+test('browser_key honors an explicit text override unchanged', async () => {
+  const h = harness()
+  await h.tool('browser_key').execute(
+    { key: 'a', modifiers: ['Control', 'Shift'], text: 'a!' },
+    EXEC,
+  )
+
+  assert.equal(h.state.keys[0].text, 'a!')
+  const [down] = keyEvents(h.session)
+  assert.equal(down.text, 'a!')
+  assert.equal(down.unmodifiedText, 'a!')
 })
 
 test('browser_key maps Enter to a submitting key stroke', async () => {
@@ -258,6 +295,16 @@ test('browser_drag presses the source, moves in steps and releases on the target
   assert.equal(events[0].button, 'left')
   const moves = events.slice(1, -1)
   assert.equal(moves.length, 8)
+  assert.deepEqual(moves.map((params) => [params.x, params.y]), [
+    [23, 20],
+    [35, 30],
+    [48, 40],
+    [60, 50],
+    [73, 60],
+    [85, 70],
+    [98, 80],
+    [110, 90],
+  ])
   assert.ok(moves.every((params) => params.type === 'mouseMoved' && params.buttons === 1))
   const last = events[events.length - 1]
   assert.equal(last.type, 'mouseReleased')
@@ -278,6 +325,24 @@ test('browser_drag reports not-found when either endpoint misses', async () => {
   assert.match(output, /^Drag #from -> #to: not-found \| cookies persisted: 0$/)
   assert.equal(h.state.drags.length, 0)
   assert.equal(mouseEvents(h.session).length, 0)
+})
+
+test('dragAt clamps steps: 0 falls back to 8, negatives floor to 1, fractions truncate', async () => {
+  const cases = [
+    [0, 8],
+    [-4, 1],
+    [0.5, 1],
+    [2.7, 2],
+    [undefined, 8],
+  ]
+  for (const [steps, expected] of cases) {
+    const calls = []
+    const session = { async send(method, params = {}) { calls.push({ method, params }) } }
+    await dragAt(session, { x: 0, y: 0 }, { x: 10, y: 10 }, steps)
+
+    const moves = calls.filter((call) => call.params.type === 'mouseMoved')
+    assert.equal(moves.length, expected, `steps=${steps} should produce ${expected} moves`)
+  }
 })
 
 test("browser_type insertMode 'type' focuses the target and calls Input.insertText", async () => {

@@ -761,11 +761,18 @@ export function createTools({
       if (args.text !== undefined && typeof args.text !== 'string') throw new Error('text must be a string')
       const stroke = resolveKeyStroke(args.key)
       const modifiers = modifierMask(args.modifiers)
+      const held = Array.isArray(args.modifiers) ? args.modifiers : []
+      let text = stroke.text
+      if (text !== undefined) {
+        // A shortcut must not also insert a character; Shift only capitalizes.
+        if (held.includes('Control') || held.includes('Meta')) text = undefined
+        else if (held.includes('Shift') && /^[a-z]$/.test(text)) text = text.toUpperCase()
+      }
       const result = await withPane(exec, args, undefined, async (session) => {
         await cdp.pressKey(session, {
           ...stroke,
           modifiers,
-          ...(args.text !== undefined ? { text: args.text } : {}),
+          text: args.text !== undefined ? args.text : text,
         })
         return 'pressed'
       })

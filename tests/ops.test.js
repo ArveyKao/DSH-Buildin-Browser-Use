@@ -68,10 +68,19 @@ test('restore screen detects only a visible exact Restore page affordance', () =
 const PAGE = { id: 'window-1', type: 'page', title: 'Session — DeepSeek Harness' }
 
 /** Stub element carrying only what the element-point script reads. */
-function stubElement({ tagName = 'INPUT', x = 10, y = 20, width = 100, height = 40, isContentEditable = false } = {}) {
+function stubElement({
+  tagName = 'INPUT',
+  x = 10,
+  y = 20,
+  width = 100,
+  height = 40,
+  isContentEditable = false,
+  contenteditable = null,
+} = {}) {
   return {
     tagName,
     isContentEditable,
+    getAttribute: (name) => (name === 'contenteditable' ? contenteditable : null),
     scrolled: false,
     scrollIntoView() { this.scrolled = true },
     getBoundingClientRect: () => ({ x, y, width, height }),
@@ -109,7 +118,8 @@ test('element point treats textarea and select as plain inputs', () => {
 })
 
 test('element point flags a contenteditable div as a rich editor, not a plain input', () => {
-  const { point } = evaluateElementPoint('.editor', stubElement({ tagName: 'DIV', isContentEditable: true }))
+  const element = stubElement({ tagName: 'DIV', isContentEditable: true, contenteditable: 'true' })
+  const { point } = evaluateElementPoint('.editor', element)
 
   assert.equal(point.found, true)
   assert.equal(point.tag, 'div')
@@ -117,11 +127,27 @@ test('element point flags a contenteditable div as a rich editor, not a plain in
   assert.equal(point.isPlainInput, false)
 })
 
+test('element point treats a plain input inside a contenteditable host as a plain input', () => {
+  // A form field inherits isContentEditable from an editable ancestor; only its
+  // own tag/attribute decides whether the fill setter applies.
+  const { point } = evaluateElementPoint('#q', stubElement({ tagName: 'INPUT', isContentEditable: true }))
+
+  assert.equal(point.found, true)
+  assert.equal(point.isContentEditable, false)
+  assert.equal(point.isPlainInput, true)
+})
+
+test('element point reports a zero-size element as not found', () => {
+  for (const size of [{ width: 0, height: 40 }, { width: 100, height: 0 }, { width: 0, height: 0 }]) {
+    const { point } = evaluateElementPoint('#hidden', stubElement(size))
+    assert.deepEqual(point, { found: false }, JSON.stringify(size))
+  }
+})
+
 test('element point reports a missing selector as not found', () => {
   const { point } = evaluateElementPoint('#missing', null)
   assert.deepEqual(point, { found: false })
 })
-
 
 /**
  * Window shell double for `openPaneInWindow`: a fake CDP session plus an
