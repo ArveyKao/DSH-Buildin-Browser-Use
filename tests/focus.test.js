@@ -25,36 +25,58 @@ function fakeCtx() {
 }
 
 /**
- * A child_process.spawn double. Records every invocation and gives each child a
- * stdin that records writes. `error` emits `error` instead of `spawn`/`exit`;
- * otherwise `spawn` and then `exit` with `exitCode` are emitted asynchronously.
+ * A stdin stream double: a real EventEmitter (so an unhandled `error` throws
+ * exactly as a stream would) that also records writes and `end()`.
  */
-function fakeSpawn({ error, exitCode = 0 } = {}) {
+function fakeStdin() {
+  const stdin = new EventEmitter()
+  stdin.writes = []
+  stdin.ended = false
+  stdin.write = (chunk) => {
+    stdin.writes.push(chunk)
+    return true
+  }
+  stdin.end = () => {
+    stdin.ended = true
+  }
+  return stdin
+}
+
+/**
+ * A child_process.spawn double. Records every invocation and gives each child a
+ * real-EventEmitter stdin so the `error` guard can be exercised. `error` emits
+ * `error` instead of `spawn`/`exit`; `signal` emits `exit` with code null and
+ * that signal; `neverExit` emits nothing (a hung child) for timeout tests;
+ * otherwise `spawn` then `exit` with `exitCode` are emitted asynchronously.
+ * `unref`/`kill` are recorded so their use is assertable.
+ */
+function fakeSpawn({ error, exitCode = 0, signal = null, neverExit = false } = {}) {
   const calls = []
   const spawnFn = (command, args, options) => {
     const child = new EventEmitter()
-    child.stdin = {
-      writes: [],
-      ended: false,
-      on() {},
-      write(chunk) {
-        this.writes.push(chunk)
-        return true
-      },
-      end() {
-        this.ended = true
-      },
+    child.stdin = fakeStdin()
+    child.unrefed = false
+    child.unref = () => {
+      child.unrefed = true
     }
-    child.unref = () => {}
+    child.killed = false
+    child.kill = () => {
+      child.killed = true
+    }
     calls.push({ command, args, options, child })
-    queueMicrotask(() => {
-      if (error !== undefined) {
-        child.emit('error', new Error(error))
-        return
-      }
-      child.emit('spawn')
-      setImmediate(() => child.emit('exit', exitCode, null))
-    })
+    if (!neverExit) {
+      queueMicrotask(() => {
+        if (error !== undefined) {
+          child.emit('error', new Error(error))
+          return
+        }
+        child.emit('spawn')
+        setImmediate(() => {
+          if (signal !== null) child.emit('exit', null, signal)
+          else child.emit('exit', exitCode, null)
+        })
+      })
+    }
     return child
   }
   return { spawnFn, calls }
@@ -139,6 +161,8 @@ test('activateApp spawns open -a "DeepSeek Harness" and resolves on spawn', asyn
   assert.equal(calls.length, 1)
   assert.equal(calls[0].command, 'open')
   assert.deepEqual(calls[0].args, ['-a', 'DeepSeek Harness'])
+  assert.equal(calls[0].options.detached, true, 'the opener must be detached')
+  assert.equal(calls[0].child.unrefed, true, 'the opener must be unref\'d')
 })
 
 test('activateApp rejects with a clear message when the spawn errors', async () => {
@@ -170,6 +194,53 @@ test('setClipboard rejects on a non-zero exit and on a spawn error', async () =>
     setClipboard('x', { spawn: fakeSpawn({ error: 'spawn pbcopy ENOENT' }).spawnFn }),
     /could not run pbcopy: spawn pbcopy ENOENT/,
   )
+})
+
+test('setClipboard guards a stdin error and rejects through the child exit path', async () => {
+  const { spawnFn, calls } = fakeSpawn({ neverExit: true })
+  const promise = setClipboard('payload', { spawn: spawnFn })
+  const { child } = calls[0]
+
+  // The guard listener must be attached so an EPIPE on stdin is swallowed
+  // rather than surfacing as an unhandled 'error' that crashes the host.
+  assert.equal(child.stdin.listenerCount('error'), 1)
+  assert.doesNotThrow(() => child.stdin.emit('error', new Error('write EPIPE')))
+  // The stdin error is not the outcome; the child's own exit still decides it.
+  child.emit('exit', 1, null)
+
+  await assert.rejects(promise, /pbcopy exited with code 1/)
+})
+
+test('setClipboard reports a signal termination', async () => {
+  await assert.rejects(
+    setClipboard('x', { spawn: fakeSpawn({ signal: 'SIGKILL' }).spawnFn }),
+    /pbcopy was terminated by SIGKILL/,
+  )
+})
+
+test('setClipboard rejects and kills a hung child after the timeout', async () => {
+  const { spawnFn, calls } = fakeSpawn({ neverExit: true })
+
+  await assert.rejects(
+    setClipboard('x', { spawn: spawnFn, timeoutMs: 25 }),
+    /pbcopy did not finish within 25ms/,
+  )
+  assert.equal(calls[0].child.killed, true, 'a hung pbcopy must be killed')
+})
+
+test('browser_paste reports not-focused when the window did not activate', async () => {
+  const h = harness({ focused: false })
+
+  const output = await h.tool('browser_paste').execute({}, EXEC)
+
+  assert.equal(
+    output,
+    'Paste: sent Cmd+V but window not-focused (paste may not land) | cookies persisted: 0',
+  )
+  assert.equal(h.state.activates, 1)
+  // The shortcut is still sent so a slow activation can still land it.
+  const events = h.state.calls.filter((call) => call.method === 'Input.dispatchKeyEvent')
+  assert.deepEqual(events.map((call) => call.params.type), ['keyDown', 'keyUp'])
 })
 
 test('pasteShortcut dispatches a trusted Meta+V with no text field', async () => {

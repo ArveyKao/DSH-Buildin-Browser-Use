@@ -888,10 +888,14 @@ export function createTools({
       await cdp.activateApp()
       await cdp.sleep(600)
       const result = await withPane(exec, args, undefined, async (session) => {
+        const focused = await cdp.evaluate(session, 'document.hasFocus()')
         await cdp.pasteShortcut(session)
-        return 'sent'
+        return focused === true
       })
-      return `Paste: sent Cmd+V | cookies persisted: ${result.persisted}`
+      const head = result.value
+        ? 'Paste: sent Cmd+V'
+        : 'Paste: sent Cmd+V but window not-focused (paste may not land)'
+      return `${head} | cookies persisted: ${result.persisted}`
     },
   }))
 
