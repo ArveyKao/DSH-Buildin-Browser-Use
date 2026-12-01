@@ -31,11 +31,12 @@ function fakeCtx() {
  * control its visible pane and `paneError` simulates an ambiguous match. `dom`
  * overrides the canned DOM replies (document, querySelector, describeNode).
  */
-function harness({ pane = PANE, views = pane === null ? [] : [pane], paneError = null, dom = {} } = {}) {
-  const state = { calls: [], connects: 0 }
+function harness({ pane = PANE, views = pane === null ? [] : [pane], paneError = null, dom = {}, closeError = null } = {}) {
+  const state = { calls: [], connects: 0, connectArgs: [], sessionCloses: 0 }
   const session = {
     async send(method, params = {}) {
       state.calls.push({ method, params })
+      if (method === 'Page.close' && closeError !== null) throw closeError
       switch (method) {
         case 'DOM.getDocument':
           return dom.document ?? { root: { nodeId: 7 } }
@@ -47,7 +48,9 @@ function harness({ pane = PANE, views = pane === null ? [] : [pane], paneError =
           return {}
       }
     },
-    close() {},
+    close() {
+      state.sessionCloses += 1
+    },
   }
   const cdp = {
     async fetchTargets() {
@@ -68,8 +71,9 @@ function harness({ pane = PANE, views = pane === null ? [] : [pane], paneError =
         paneErrorMessage: null,
       }]
     },
-    async connect() {
+    async connect(paneTarget) {
       state.connects += 1
+      state.connectArgs.push(paneTarget)
       return session
     },
   }
@@ -204,6 +208,41 @@ test('browser_upload rejects a node that is not an INPUT', async () => {
   }
 })
 
+test('browser_upload rejects a non-number nodeId from querySelector', async () => {
+  const { dir, cleanup } = withTempDir()
+  try {
+    const file = join(dir, 'a.txt')
+    writeFileSync(file, 'x')
+    const h = harness({ dom: { querySelector: { nodeId: '42' } } })
+
+    await assert.rejects(
+      h.tool('browser_upload').execute({ selector: '#f', paths: [file] }, EXEC),
+      /no element matches selector "#f"/,
+    )
+    assert.ok(!h.state.calls.some((call) => call.method === 'DOM.describeNode'))
+    assert.ok(!h.state.calls.some((call) => call.method === 'DOM.setFileInputFiles'))
+  } finally {
+    cleanup()
+  }
+})
+
+test('browser_upload rejects a describeNode reply with no node', async () => {
+  const { dir, cleanup } = withTempDir()
+  try {
+    const file = join(dir, 'a.txt')
+    writeFileSync(file, 'x')
+    const h = harness({ dom: { describeNode: {} } })
+
+    await assert.rejects(
+      h.tool('browser_upload').execute({ selector: '#f', paths: [file] }, EXEC),
+      /matched an unknown node, not an INPUT/,
+    )
+    assert.ok(!h.state.calls.some((call) => call.method === 'DOM.setFileInputFiles'))
+  } finally {
+    cleanup()
+  }
+})
+
 test('browser_close sends Page.close on the caller pane and disposes its event buffer', async () => {
   const events = getPaneEvents(PANE)
   const h = harness()
@@ -211,9 +250,51 @@ test('browser_close sends Page.close on the caller pane and disposes its event b
   const output = await h.tool('browser_close').execute({}, EXEC)
 
   assert.equal(output, 'Closed pane pane-1')
+  assert.equal(h.state.connects, 1, 'the tool connects exactly once')
+  assert.equal(h.state.connectArgs.length, 1)
+  assert.equal(h.state.connectArgs[0]?.id, 'pane-1', 'connect targets the caller pane, never another webview')
+  assert.notEqual(h.state.connectArgs[0], OTHER_PANE)
   const closes = h.state.calls.filter((call) => call.method === 'Page.close')
   assert.equal(closes.length, 1, 'exactly one Page.close is sent')
+  assert.equal(h.state.sessionCloses, 1, 'the transient CDP session is closed')
   assert.equal(events.disposed, true, 'the closed pane buffer must be disposed')
+})
+
+test('browser_close still disposes the event buffer and closes the session when Page.close rejects', async () => {
+  const events = getPaneEvents(PANE)
+  const h = harness({ closeError: new Error('Target closed while closing') })
+
+  await assert.rejects(
+    h.tool('browser_close').execute({}, EXEC),
+    /Target closed while closing/,
+  )
+
+  assert.equal(h.state.connectArgs[0]?.id, 'pane-1')
+  assert.equal(h.state.connects, 1)
+  assert.equal(h.state.sessionCloses, 1, 'the transient CDP session is closed even on failure')
+  assert.equal(events.disposed, true, 'a dead pane must not leak its event session')
+})
+
+test('browser_close reports success when the event-buffer dispose throws', async () => {
+  const events = getPaneEvents(PANE)
+  const realDispose = events.dispose.bind(events)
+  let attempts = 0
+  events.dispose = () => {
+    attempts += 1
+    throw new Error('dispose exploded')
+  }
+  try {
+    const h = harness()
+
+    const output = await h.tool('browser_close').execute({}, EXEC)
+
+    assert.equal(output, 'Closed pane pane-1')
+    assert.equal(attempts, 1, 'dispose is attempted once')
+    assert.equal(h.state.sessionCloses, 1)
+    assert.equal(h.state.calls.filter((call) => call.method === 'Page.close').length, 1)
+  } finally {
+    realDispose()
+  }
 })
 
 test('browser_close refuses an ambiguous scope and sends nothing', async () => {

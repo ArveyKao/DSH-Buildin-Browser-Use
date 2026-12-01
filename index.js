@@ -1135,12 +1135,13 @@ export function createTools({
         await session.send('Page.close')
       } finally {
         session.close()
-      }
-      try {
-        // The pane's persistent event session must not outlive the closed pane.
-        getPaneEvents(pane).dispose()
-      } catch {
-        /* disposal must not fail the close */
+        try {
+          // The pane's persistent event session must not outlive the closed pane,
+          // even when Page.close rejects because the webview died before the reply.
+          getPaneEvents(pane).dispose()
+        } catch {
+          /* disposal must not fail the close */
+        }
       }
       return `Closed pane ${pane.id}`
     },
