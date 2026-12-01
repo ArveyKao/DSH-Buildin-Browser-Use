@@ -26,9 +26,10 @@
  * resolves bare specifiers from its own directory, which has no node_modules.
  */
 
+import { existsSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 
 import { clickAt, connect, dragAt, evaluate, fetchTargets, hoverAt, pressKey, sleep, typeText } from './lib/cdp.js'
 import { activateApp, pasteShortcut, setClipboard } from './lib/clipboard.js'
@@ -152,6 +153,31 @@ function normalizeLimit(limit) {
   const value = Number(limit)
   if (!Number.isFinite(value) || value <= 0) throw new Error('limit must be a positive number')
   return Math.trunc(value)
+}
+
+/**
+ * Validate `browser_upload` paths: a non-empty array of absolute paths naming
+ * existing regular files. Contents are never read, only stat'd.
+ */
+function normalizeUploadPaths(paths) {
+  if (!Array.isArray(paths) || paths.length === 0) {
+    throw new Error('paths must be a non-empty array of absolute local file paths')
+  }
+  for (const candidate of paths) {
+    if (typeof candidate !== 'string' || candidate.length === 0) {
+      throw new Error('each path must be a non-empty string')
+    }
+    if (!isAbsolute(candidate)) {
+      throw new Error(`path must be absolute: ${candidate}`)
+    }
+    if (!existsSync(candidate)) {
+      throw new Error(`file does not exist: ${candidate}`)
+    }
+    if (!statSync(candidate).isFile()) {
+      throw new Error(`not a regular file: ${candidate}`)
+    }
+  }
+  return [...paths]
 }
 
 /**
@@ -1045,6 +1071,78 @@ export function createTools({
         deps: { evaluate: cdp.evaluate, sleep: cdp.sleep },
       }))
       return `Wait: ${result.value.matchedBy} ready | cookies persisted: ${result.persisted}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_upload',
+    description: "Set local files on the file input matching a CSS selector in the pane visible in "
+      + "this session's view, through DOM.setFileInputFiles. `paths` are absolute local file paths; "
+      + 'their contents are never read. The matched element must be an INPUT.',
+    parameters: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string', description: 'CSS selector for the file input.' },
+        paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Absolute local file paths to attach to the input.',
+        },
+        targetId: targetIdParameter,
+      },
+      additionalProperties: false,
+    },
+    async execute(args, exec) {
+      if (typeof args.selector !== 'string' || args.selector.length === 0) {
+        throw new Error('selector is required')
+      }
+      const files = normalizeUploadPaths(args.paths)
+      const result = await withPane(exec, args, undefined, async (session) => {
+        const document = await session.send('DOM.getDocument')
+        const found = await session.send('DOM.querySelector', {
+          nodeId: document.root.nodeId,
+          selector: args.selector,
+        })
+        const nodeId = found?.nodeId
+        if (typeof nodeId !== 'number' || nodeId === 0) {
+          throw new Error(`no element matches selector "${args.selector}" in the pane`)
+        }
+        const described = await session.send('DOM.describeNode', { nodeId })
+        const nodeName = described?.node?.nodeName
+        if (nodeName !== 'INPUT') {
+          throw new Error(
+            `selector "${args.selector}" matched ${nodeName ?? 'an unknown node'}, not an INPUT`,
+          )
+        }
+        await session.send('DOM.setFileInputFiles', { files, nodeId })
+        return files.length
+      })
+      const count = result.value
+      return `Upload ${args.selector}: ${count} file${count === 1 ? '' : 's'} | cookies persisted: ${result.persisted}`
+    },
+  }))
+
+  tools.push(cdpTool({
+    name: 'browser_close',
+    description: "Close the browser pane visible in this session's view and report the closed "
+      + "target id. Only this session's own resolved pane is closed; an ambiguous or missing pane "
+      + 'is an error, never a guess at another webview.',
+    parameters: { type: 'object', properties: { targetId: targetIdParameter }, additionalProperties: false },
+    async execute(args, exec) {
+      const pane = await resolvePaneForInspection(exec, args.targetId)
+      const session = await cdp.connect(pane)
+      try {
+        await session.send('Page.close')
+      } finally {
+        session.close()
+      }
+      try {
+        // The pane's persistent event session must not outlive the closed pane.
+        getPaneEvents(pane).dispose()
+      } catch {
+        /* disposal must not fail the close */
+      }
+      return `Closed pane ${pane.id}`
     },
   }))
 
