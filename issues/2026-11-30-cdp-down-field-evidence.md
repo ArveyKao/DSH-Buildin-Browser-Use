@@ -1,5 +1,7 @@
 # 1. CDP-down field evidence (supplement to `changes/cdp-enablement/ISSUE.md`)
 
+**Status (2026-12-01): plugin-side resolved** — structured unavailable state + `browser_status` + maintained launcher (`scripts/launch-dsh-cdp.sh`), live-verified; see `changes/cdp-enablement/ISSUE.md` Resolution and `evidence/live-verify.md`. DSH-side root fix remains open upstream.
+
 **Canonical issue**: [`changes/cdp-enablement/ISSUE.md`](../changes/cdp-enablement/ISSUE.md) — filed
 2026-11-30 by another `lead` session. It already states the problem, the architecture reason, and the
 proposed fixes. **Do not duplicate it**; this file only adds evidence it does not contain.

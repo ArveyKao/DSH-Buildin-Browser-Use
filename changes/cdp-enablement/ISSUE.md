@@ -1,8 +1,31 @@
 # ISSUE: Built-in browser is dead-on-arrival unless DSH is launched via the CDP launcher
 
-Status: **open** (filed by an external consumer session, 2026-11-30)
+Status: **plugin-side resolved** (2026-12-01, goal_68b51df3 delivered); DSH-side root fix remains open upstream (outside this plugin's non-goal)
 Reporter: `lead` session in `/Users/mt/code/deploy-adbi` (DSH Desktop `0.2.2-rc.5`, macOS)
 Scope: cross-cutting — root fix lives in **DSH Desktop**; this plugin depends on it.
+
+## Resolution (plugin side, 2026-12-01)
+
+Delivered in commits `666d164`, `1e5200c`, `8914b2f`, `2c08e27`, `2c906de`
+(pushed `bd2324b..a37d81b`), 145 tests, live-verified:
+
+- Backend-down is now a structured, detectable state: every CDP tool resolves
+  `{ok:false, code:"browser_backend_unavailable", endpoint, detail, remedy}`
+  with a one-step relaunch remedy; `browser_status` reports it read-only.
+- Endpoint discovery + identity verification (config → env → scan 9222–9232);
+  a foreign Chromium on the port is never acted on (live-refused in both scan
+  and explicit modes).
+- Maintained self-verifying launcher `scripts/launch-dsh-cdp.sh` replaces the
+  hand-made shim: never restarts a working instance, graceful quit, relaunch
+  with the flag, identity-verified self-check, loud failure. A live run caught
+  and fixed a SingletonLock race (`2c08e27`).
+- Persistent enablement on a normal launch is impossible without modifying the
+  installed app (framework/asar scans + live process evidence,
+  `evidence/persistence-investigation.md`); the launcher is the supported path.
+- Receipts: `evidence/live-verify.md` and the verify/review files beside it.
+
+The DSH-side root fix (default-on loopback CDP or a persisted toggle) remains
+the upstream ask; this plugin now degrades gracefully until then.
 
 ## Problem
 Every built-in browser tool (`browser_navigate`, `browser_snapshot`, `browser_scope_probe`, …)

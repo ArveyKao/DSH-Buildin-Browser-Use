@@ -1,5 +1,7 @@
 # 3. Backend failure surfaces as a thrown string, not a tool result
 
+**Status (2026-12-01): resolved** — commits `1e5200c` + `2c906de`: all 10 CDP tools resolve `{ok:false, code, endpoint, detail, remedy}` on backend failure; page-level errors still throw; detail preserves the original message and names the maintained launcher (`changes/cdp-enablement/evidence/verify-structured.json`, `live-cdp-down.json`).
+
 **Severity**: medium
 **Where**: tool handlers in `index.js` (each calls `cdp.fetchTargets(endpoint)`), `lib/cdp.js:83`
 

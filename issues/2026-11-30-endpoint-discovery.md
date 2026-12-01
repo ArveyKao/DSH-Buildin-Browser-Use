@@ -1,5 +1,7 @@
 # 2. Endpoint is hard-coded, with no discovery and no identity check
 
+**Status (2026-12-01): resolved** — commit `666d164`: config → env → scan 9222–9232 with identity verification; foreign endpoints refused live in both scan and explicit modes (`changes/cdp-enablement/evidence/live-foreign-*.json`).
+
 **Severity**: medium
 **Where**: `index.js:45` (`DEFAULT_ENDPOINT`), `index.js:532-533` (config resolution), `lib/cdp.js`
 
