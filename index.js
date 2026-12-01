@@ -340,9 +340,10 @@ export function createTools({
   }
 
   /**
-   * Resolve only the pane for the event-buffer tools. They never navigate or
-   * touch cookies, so the cookie restore `withPane` performs (which evaluates in
-   * the page and would block behind a JavaScript dialog) is skipped here.
+   * Resolve only the pane for the event-buffer tools. They never navigate, and
+   * the cookie restore `withPane` performs (Network-domain cookie commands such
+   * as Network.setCookies, see lib/state.js) is skipped here: these tools are
+   * read-only, and restoring cookies first would only add transient cookie churn.
    */
   async function resolvePaneForInspection(exec, targetId) {
     const scope = await resolveScope(exec)

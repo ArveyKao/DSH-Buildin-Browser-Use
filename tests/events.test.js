@@ -223,6 +223,69 @@ test('handleDialog reports no pending dialog without sending', async () => {
   assert.equal(session.calls.length, before)
 })
 
+test('handleDialog treats an already-closed dialog as handled', async () => {
+  const { events, session } = makePaneEvents()
+  await events.ensureConnected()
+  session.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'bye' })
+  session.send = async () => {
+    throw new Error('No dialog is showing (-32600)')
+  }
+  const handled = await events.handleDialog(true)
+  assert.equal(handled.message, 'bye')
+  assert.equal(events.pendingDialog(), null)
+})
+
+test('handleDialog restores the dialog when the send fails and no newer one arrived', async () => {
+  const { events, session } = makePaneEvents()
+  await events.ensureConnected()
+  session.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'boom' })
+  session.send = async () => {
+    throw new Error('CDP socket error')
+  }
+  await assert.rejects(events.handleDialog(true), /CDP socket error/)
+  assert.equal(events.pendingDialog().message, 'boom')
+})
+
+test('handleDialog keeps a newer dialog that arrived during the send', async () => {
+  const { events, session } = makePaneEvents()
+  await events.ensureConnected()
+  session.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'first' })
+  session.send = async () => {
+    session.emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'second' })
+    throw new Error('CDP socket error')
+  }
+  await assert.rejects(events.handleDialog(true), /CDP socket error/)
+  assert.equal(events.pendingDialog().message, 'second')
+})
+
+test('a closed session is replaced and buffers resume on reconnect', async () => {
+  const sessions = []
+  const events = new PaneEvents({ id: 'pane-reconnect' }, {
+    connect: async () => {
+      const session = new FakeSession()
+      sessions.push(session)
+      return session
+    },
+  })
+  await events.ensureConnected()
+  sessions[0].emit('Runtime.consoleAPICalled', { type: 'log', args: [{ value: 'before' }] })
+  sessions[0].close()
+
+  const reconnected = await events.ensureConnected()
+  assert.equal(reconnected, sessions[1])
+  assert.equal(sessions.length, 2)
+  assert.equal(sessions[0].handlers.size, 0)
+  assert.deepEqual(sessions[1].calls.map((call) => call.method), [
+    'Runtime.enable',
+    'Network.enable',
+    'Page.enable',
+    'Log.enable',
+  ])
+
+  sessions[1].emit('Runtime.consoleAPICalled', { type: 'log', args: [{ value: 'after' }] })
+  assert.deepEqual(events.consoleMessages().map((message) => message.text), ['before', 'after'])
+})
+
 test('dispose closes the session and drops the buffers', async () => {
   const { events, session } = makePaneEvents()
   await events.ensureConnected()
@@ -331,6 +394,20 @@ test('browser_wait throws a clear page-level error on timeout', async () => {
     }),
     /waited 40ms for selector #never in the pane but it never appeared/,
   )
+})
+
+test('browser_wait rejects at the deadline when evaluate hangs', async () => {
+  const started = Date.now()
+  await assert.rejects(
+    waitForPageCondition({}, {
+      selector: '#never',
+      timeoutMs: 50,
+      deps: { evaluate: () => new Promise(() => {}), sleep: async () => {} },
+    }),
+    /waited 50ms for selector #never in the pane but it never appeared/,
+  )
+  const elapsed = Date.now() - started
+  assert.ok(elapsed < 2000, `expected a prompt rejection near 50ms, took ${elapsed}ms`)
 })
 
 test('browser_wait requires at least one condition', async () => {
