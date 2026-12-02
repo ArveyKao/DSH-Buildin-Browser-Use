@@ -90,8 +90,9 @@ if [ ! -f "$BACKUP/app.asar.${VERSION}.orig" ]; then
   [ -d "$UNPACKED" ] && cp -Rp "$UNPACKED" "$BACKUP/app.asar.unpacked.orig"
   echo "Backed up app.asar (${VERSION}) to $BACKUP"
 fi
-# A generic restore point too.
-cp -p "$ASAR" "$BACKUP/app.asar.orig"
+# A generic restore point, taken from the versioned ORIGINAL backup (never the live
+# asar, which may already be patched).
+cp -p "$BACKUP/app.asar.${VERSION}.orig" "$BACKUP/app.asar.orig"
 
 WORK="$(mktemp -d /tmp/dsh-asar-patch.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
