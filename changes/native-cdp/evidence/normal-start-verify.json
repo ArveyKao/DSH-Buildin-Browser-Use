@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-02",
+  "method": "app.asar patch: app.commandLine.appendSwitch('remote-debugging-port','9222') before app-ready",
+  "launch": "open -a 'DeepSeek Harness' (NORMAL start, no --remote-debugging-port flag, no DSH_* env)",
+  "portUpAfterSeconds": 1,
+  "dshProcessRunning": true,
+  "gatekeeperBlocked": false,
+  "browser_status": { "available": true, "endpoint": "http://127.0.0.1:9222", "identity": "Chrome/152.0.7977.130" },
+  "identityUserAgent": "@deepseek-ai/dsh-desktop/0.2.2-rc.5 Electron/44.7.0",
+  "note": "Plugin browser tools reach CDP on a normal DSH start without the launcher. Visible pane left untouched (user AWS sign-in)."
+}
