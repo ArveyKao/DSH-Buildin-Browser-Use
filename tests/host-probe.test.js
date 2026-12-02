@@ -158,9 +158,56 @@ test('buildHostProbeReport returns the report object on a successful import', as
 
   assert.equal(typeof report, 'object')
   assert.equal(report.importElectron, 'ok')
+  assert.deepEqual(report.host, {
+    processType: null,
+    electronKeys: ['webContents'],
+    hasIpcMain: false,
+    hasIpcRenderer: false,
+    hasApp: false,
+    hasBrowserWindow: false,
+    hasWebContents: true,
+    pid: process.pid,
+  })
   assert.equal(report.webContents.present, true)
   assert.equal(report.webContents.count, 1)
   assert.equal(report.probe.evaluateValue, 2)
+})
+
+test('buildHostProbeReport host flags reflect the actual electron module keys', async () => {
+  const electron = {
+    app: { whenReady: () => Promise.resolve() },
+    BrowserWindow: function BrowserWindow() {},
+    ipcMain: { handle: () => {} },
+    webContents: { getAllWebContents: () => [] },
+  }
+
+  const report = await buildHostProbeReport(async () => electron)
+
+  assert.deepEqual(report.host.electronKeys, ['BrowserWindow', 'app', 'ipcMain', 'webContents'])
+  assert.equal(report.host.hasIpcMain, true)
+  assert.equal(report.host.hasIpcRenderer, false)
+  assert.equal(report.host.hasApp, true)
+  assert.equal(report.host.hasBrowserWindow, true)
+  assert.equal(report.host.hasWebContents, true)
+  assert.equal(report.host.pid, process.pid)
+})
+
+test('buildHostProbeReport keeps the host diagnostics when webContents is absent', async () => {
+  const report = await buildHostProbeReport(async () => ({ app: { whenReady: () => Promise.resolve() } }))
+
+  assert.equal(report.importElectron, 'ok')
+  assert.deepEqual(report.host, {
+    processType: null,
+    electronKeys: ['app'],
+    hasIpcMain: false,
+    hasIpcRenderer: false,
+    hasApp: true,
+    hasBrowserWindow: false,
+    hasWebContents: false,
+    pid: process.pid,
+  })
+  assert.deepEqual(report.webContents, { present: false, count: null, list: [] })
+  assert.equal(report.probe, null)
 })
 
 test('buildHostProbeReport returns the error report object when the import fails', async () => {
@@ -170,6 +217,7 @@ test('buildHostProbeReport returns the error report object when the import fails
 
   assert.deepEqual(report, {
     importElectron: { error: 'Cannot find module electron' },
+    host: null,
     webContents: null,
     probe: null,
     error: null,
@@ -196,6 +244,8 @@ test('apply with DSH_HOST_PROBE=1 writes the probe report to the injected path',
     assert.equal(writes[0].path, reportPath)
     const report = JSON.parse(writes[0].contents)
     assert.equal(report.importElectron, 'ok')
+    assert.deepEqual(report.host.electronKeys, ['webContents'])
+    assert.equal(report.host.hasWebContents, true)
     assert.equal(report.webContents.count, 1)
     assert.equal(report.probe.evaluateValue, 2)
   } finally {

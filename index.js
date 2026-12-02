@@ -259,12 +259,47 @@ async function probeHostDebugger(wc) {
 }
 
 /**
+ * Host diagnostics for a successful electron import: process.type separates a
+ * non-main-process placement from a shimmed module (actual export keys). Plain
+ * Node's undefined process.type becomes null so the JSON receipt keeps the field.
+ */
+function describeHost(electron) {
+  const host = {
+    processType: null,
+    electronKeys: [],
+    hasIpcMain: false,
+    hasIpcRenderer: false,
+    hasApp: false,
+    hasBrowserWindow: false,
+    hasWebContents: false,
+    pid: null,
+  }
+  try {
+    host.processType = typeof process.type === 'string' ? process.type : null
+    host.pid = process.pid
+  } catch {}
+  try {
+    host.electronKeys = Object.keys(electron ?? {}).sort()
+  } catch {}
+  try {
+    host.hasIpcMain = typeof electron?.ipcMain !== 'undefined'
+    host.hasIpcRenderer = typeof electron?.ipcRenderer !== 'undefined'
+    host.hasApp = typeof electron?.app !== 'undefined'
+    host.hasBrowserWindow = typeof electron?.BrowserWindow !== 'undefined'
+    host.hasWebContents = typeof electron?.webContents !== 'undefined'
+  } catch {}
+  return host
+}
+
+/**
  * Probe Electron's host-side webContents.debugger and return the report OBJECT.
- * Shared by `browser_host_probe` and the env-gated apply receipt. Never throws:
- * every failure is captured in the report.
+ * Shared by `browser_host_probe` and the env-gated apply receipt. On a
+ * successful import the report also carries `host` diagnostics (process.type,
+ * actual electron export keys) even when `webContents` is absent. Never
+ * throws: every failure is captured in the report.
  */
 export async function buildHostProbeReport(importElectron = () => import('electron')) {
-  const report = { importElectron: null, webContents: null, probe: null, error: null }
+  const report = { importElectron: null, host: null, webContents: null, probe: null, error: null }
   let electron
   try {
     electron = await importElectron()
@@ -273,6 +308,8 @@ export async function buildHostProbeReport(importElectron = () => import('electr
     report.importElectron = { error: errorMessage(error) }
     return report
   }
+
+  report.host = describeHost(electron)
 
   try {
     const wcModule = electron?.webContents
@@ -1266,7 +1303,8 @@ export function createTools({
     name: 'browser_host_probe',
     description: "Diagnose whether this plugin can reach Electron's internal webContents.debugger "
       + 'to drive the DSH browser pane without a network CDP port. Reports the electron import '
-      + 'result, the webContents inventory and a read-only debugger probe (attach, Runtime.evaluate '
+      + 'result, host-process diagnostics (process.type, actual electron export keys), the '
+      + 'webContents inventory and a read-only debugger probe (attach, Runtime.evaluate '
       + '1+1, detach). Never touches the network CDP path and never throws; failures are in the report.',
     async execute() {
       return JSON.stringify(await buildHostProbeReport(importElectron), null, 2)
