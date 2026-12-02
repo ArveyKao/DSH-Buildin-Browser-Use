@@ -1,0 +1,23 @@
+{
+  "importElectron": "ok",
+  "host": {
+    "processType": null,
+    "electronKeys": [
+      "default",
+      "module.exports"
+    ],
+    "hasIpcMain": false,
+    "hasIpcRenderer": false,
+    "hasApp": false,
+    "hasBrowserWindow": false,
+    "hasWebContents": false,
+    "pid": 62720
+  },
+  "webContents": {
+    "present": false,
+    "count": null,
+    "list": []
+  },
+  "probe": null,
+  "error": null
+}
