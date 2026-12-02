@@ -259,6 +259,40 @@ async function probeHostDebugger(wc) {
 }
 
 /**
+ * Probe Electron's host-side webContents.debugger and return the report OBJECT.
+ * Shared by `browser_host_probe` and the env-gated apply receipt. Never throws:
+ * every failure is captured in the report.
+ */
+export async function buildHostProbeReport(importElectron = () => import('electron')) {
+  const report = { importElectron: null, webContents: null, probe: null, error: null }
+  let electron
+  try {
+    electron = await importElectron()
+    report.importElectron = 'ok'
+  } catch (error) {
+    report.importElectron = { error: errorMessage(error) }
+    return report
+  }
+
+  try {
+    const wcModule = electron?.webContents
+    const present = wcModule !== null && wcModule !== undefined
+      && typeof wcModule.getAllWebContents === 'function'
+    report.webContents = { present, count: null, list: [] }
+    if (!present) return report
+
+    const all = wcModule.getAllWebContents()
+    const items = Array.isArray(all) ? all : []
+    report.webContents.count = items.length
+    report.webContents.list = items.map(describeWebContents)
+    report.probe = await probeHostDebugger(pickProbeTarget(items))
+  } catch (error) {
+    report.error = errorMessage(error)
+  }
+  return report
+}
+
+/**
  * Build the workspace-browser tool definitions.
  * @param ctx - plugin registration scope (workspace and session services).
  * @param endpoint - fixed CDP URL (tests) or a provider that lazily resolves
@@ -1235,32 +1269,7 @@ export function createTools({
       + 'result, the webContents inventory and a read-only debugger probe (attach, Runtime.evaluate '
       + '1+1, detach). Never touches the network CDP path and never throws; failures are in the report.',
     async execute() {
-      const report = { importElectron: null, webContents: null, probe: null, error: null }
-      let electron
-      try {
-        electron = await importElectron()
-        report.importElectron = 'ok'
-      } catch (error) {
-        report.importElectron = { error: errorMessage(error) }
-        return JSON.stringify(report, null, 2)
-      }
-
-      try {
-        const wcModule = electron?.webContents
-        const present = wcModule !== null && wcModule !== undefined
-          && typeof wcModule.getAllWebContents === 'function'
-        report.webContents = { present, count: null, list: [] }
-        if (!present) return JSON.stringify(report, null, 2)
-
-        const all = wcModule.getAllWebContents()
-        const items = Array.isArray(all) ? all : []
-        report.webContents.count = items.length
-        report.webContents.list = items.map(describeWebContents)
-        report.probe = await probeHostDebugger(pickProbeTarget(items))
-      } catch (error) {
-        report.error = errorMessage(error)
-      }
-      return JSON.stringify(report, null, 2)
+      return JSON.stringify(await buildHostProbeReport(importElectron), null, 2)
     },
   }))
 
@@ -1268,16 +1277,51 @@ export function createTools({
 }
 
 /**
+ * Fire-and-forget host probe receipt for plugin activation. Writes the report
+ * JSON under ~/.dsh when DSH_HOST_PROBE=1. Every failure is caught (a failed
+ * probe still writes an `{ error }` receipt when possible) so it can never
+ * throw or fail apply.
+ */
+function writeHostProbeReceipt({
+  importElectron = () => import('electron'),
+  probeReportPath = join(homedir(), '.dsh', 'browser-state', 'host-probe.json'),
+  writeFile: write = writeFile,
+} = {}) {
+  const writeReport = async (body) => {
+    await mkdir(dirname(probeReportPath), { recursive: true })
+    await write(probeReportPath, JSON.stringify(body, null, 2))
+  }
+  return buildHostProbeReport(importElectron)
+    .then(writeReport)
+    .catch(async (error) => {
+      try {
+        await writeReport({ error: errorMessage(error) })
+      } catch {
+        /* the receipt is best-effort; activation must survive a failed write */
+      }
+    })
+}
+
+/**
  * Register the workspace-browser tools.
  * @param ctx - plugin registration scope.
  * @param config - optional `{ cdpEndpoint }` from the bundle patch; when absent
  *   the endpoint comes from `DSH_CDP_ENDPOINT` or a scan of ports 9222-9232.
+ * @param deps - test seams for the env-gated probe receipt; production passes
+ *   nothing and gets electron import plus a real write under ~/.dsh.
  */
-export function apply(ctx, config = {}) {
+export function apply(ctx, config = {}, deps = {}) {
   const configEndpoint = typeof config?.cdpEndpoint === 'string' && config.cdpEndpoint.trim().length > 0
     ? config.cdpEndpoint
     : undefined
   for (const tool of createTools({ ctx, endpoint: () => resolveEndpoint(configEndpoint) })) {
     ctx.tools.register(tool)
+  }
+  if (process.env.DSH_HOST_PROBE === '1') {
+    try {
+      writeHostProbeReceipt(deps).catch(() => {})
+    } catch {
+      /* activation must survive a receipt failure */
+    }
   }
 }

@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-import { createTools } from '../index.js'
+import { apply, buildHostProbeReport, createTools } from '../index.js'
 
 const EXEC = { agent: { session: { id: 'session-a' } } }
 
@@ -43,6 +46,21 @@ async function runProbe(importElectron) {
   const output = await hostProbe(importElectron).execute({}, EXEC)
   assert.equal(typeof output, 'string', 'browser_host_probe returns JSON text')
   return JSON.parse(output)
+}
+
+/** A plugin scope that records the tools apply registers. */
+function applyCtx() {
+  const tools = []
+  const ctx = { get: () => undefined, tools: { register: (tool) => { tools.push(tool) } } }
+  return { tools, ctx }
+}
+
+async function waitFor(predicate, timeoutMs = 1000) {
+  const start = Date.now()
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) throw new Error('timed out waiting for condition')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
 }
 
 test('browser_host_probe is registered with a text-tool contract', () => {
@@ -131,4 +149,107 @@ test('browser_host_probe captures a sendCommand failure and still detaches', asy
   assert.equal(report.probe.attachedByProbe, true)
   assert.equal(report.probe.detached, true, 'still cleans up the attachment it made')
   assert.equal(calls.detach, 1)
+})
+
+test('buildHostProbeReport returns the report object on a successful import', async () => {
+  const page = fakeWebContents({ id: 1, url: 'https://example.com/' })
+
+  const report = await buildHostProbeReport(async () => fakeElectron([page.wc]))
+
+  assert.equal(typeof report, 'object')
+  assert.equal(report.importElectron, 'ok')
+  assert.equal(report.webContents.present, true)
+  assert.equal(report.webContents.count, 1)
+  assert.equal(report.probe.evaluateValue, 2)
+})
+
+test('buildHostProbeReport returns the error report object when the import fails', async () => {
+  const report = await buildHostProbeReport(async () => {
+    throw new Error('Cannot find module electron')
+  })
+
+  assert.deepEqual(report, {
+    importElectron: { error: 'Cannot find module electron' },
+    webContents: null,
+    probe: null,
+    error: null,
+  })
+})
+
+test('apply with DSH_HOST_PROBE=1 writes the probe report to the injected path', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-host-probe-'))
+  const previous = process.env.DSH_HOST_PROBE
+  process.env.DSH_HOST_PROBE = '1'
+  try {
+    const page = fakeWebContents({ id: 1, url: 'https://example.com/' })
+    const writes = []
+    const reportPath = join(dir, 'browser-state', 'host-probe.json')
+    const { ctx } = applyCtx()
+
+    apply(ctx, {}, {
+      importElectron: async () => fakeElectron([page.wc]),
+      probeReportPath: reportPath,
+      writeFile: async (path, contents) => { writes.push({ path, contents }) },
+    })
+
+    await waitFor(() => writes.length === 1)
+    assert.equal(writes[0].path, reportPath)
+    const report = JSON.parse(writes[0].contents)
+    assert.equal(report.importElectron, 'ok')
+    assert.equal(report.webContents.count, 1)
+    assert.equal(report.probe.evaluateValue, 2)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOST_PROBE
+    else process.env.DSH_HOST_PROBE = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('apply without DSH_HOST_PROBE writes no receipt', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-host-probe-'))
+  const previous = process.env.DSH_HOST_PROBE
+  delete process.env.DSH_HOST_PROBE
+  try {
+    const writes = []
+    const { ctx } = applyCtx()
+
+    apply(ctx, {}, {
+      importElectron: async () => fakeElectron([]),
+      probeReportPath: join(dir, 'host-probe.json'),
+      writeFile: async (path, contents) => { writes.push({ path, contents }) },
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(writes.length, 0, 'the receipt is gated on DSH_HOST_PROBE=1')
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOST_PROBE
+    else process.env.DSH_HOST_PROBE = previous
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('apply never throws when the probe import rejects and still writes an error receipt', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-host-probe-'))
+  const previous = process.env.DSH_HOST_PROBE
+  process.env.DSH_HOST_PROBE = '1'
+  try {
+    const writes = []
+    const { ctx } = applyCtx()
+
+    assert.doesNotThrow(() => {
+      apply(ctx, {}, {
+        importElectron: async () => { throw new Error('no electron') },
+        probeReportPath: join(dir, 'host-probe.json'),
+        writeFile: async (path, contents) => { writes.push({ path, contents }) },
+      })
+    })
+
+    await waitFor(() => writes.length === 1)
+    const report = JSON.parse(writes[0].contents)
+    assert.deepEqual(report.importElectron, { error: 'no electron' })
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOST_PROBE
+    else process.env.DSH_HOST_PROBE = previous
+    await rm(dir, { recursive: true, force: true })
+  }
 })
