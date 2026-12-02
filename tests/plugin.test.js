@@ -43,6 +43,7 @@ test('apply registers the documented tool set without touching CDP', () => {
     'browser_wait',
     'browser_upload',
     'browser_close',
+    'browser_host_probe',
   ])
   for (const tool of tools) {
     assert.equal(typeof tool.execute, 'function')

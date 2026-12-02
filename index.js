@@ -180,6 +180,84 @@ function normalizeUploadPaths(paths) {
   return [...paths]
 }
 
+/** Lowercased message from any thrown value, for `browser_host_probe` reports. */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** One webContents inventory row; a destroyed target must not throw. */
+function describeWebContents(wc) {
+  const row = { id: null, type: null, url: null }
+  try { row.id = wc.id } catch {}
+  try { row.type = wc.getType() } catch {}
+  try { row.url = wc.getURL().slice(0, 80) } catch {}
+  return row
+}
+
+/** Prefer an http(s) page target, else the first non-destroyed webContents. */
+function pickProbeTarget(all) {
+  const live = []
+  for (const wc of all) {
+    let destroyed = false
+    try { if (typeof wc.isDestroyed === 'function') destroyed = wc.isDestroyed() } catch { destroyed = true }
+    if (!destroyed) live.push(wc)
+  }
+  for (const wc of live) {
+    try { if (wc.getURL().startsWith('http')) return wc } catch {}
+  }
+  return live[0] ?? null
+}
+
+/**
+ * Attach Electron's internal webContents.debugger, evaluate `1+1`, then detach
+ * only when this probe made the attachment. Read-only; every failure is
+ * captured in the returned report instead of thrown.
+ */
+async function probeHostDebugger(wc) {
+  const probe = {
+    targetId: null,
+    debuggerPresent: false,
+    alreadyAttached: null,
+    attachedByProbe: false,
+    evaluateValue: null,
+    detached: false,
+    error: null,
+  }
+  if (wc === null) {
+    probe.error = 'no live webContents to probe'
+    return probe
+  }
+  try { probe.targetId = wc.id } catch {}
+  const dbg = wc.debugger
+  probe.debuggerPresent = dbg !== null && dbg !== undefined && typeof dbg.sendCommand === 'function'
+  if (!probe.debuggerPresent) {
+    probe.error = 'the candidate webContents has no debugger'
+    return probe
+  }
+  try {
+    probe.alreadyAttached = typeof dbg.isAttached === 'function' ? dbg.isAttached() : null
+    if (probe.alreadyAttached !== true) {
+      dbg.attach('1.3')
+      probe.attachedByProbe = true
+    }
+    const response = await dbg.sendCommand('Runtime.evaluate', { expression: '1+1', returnByValue: true })
+    probe.evaluateValue = response?.result?.value ?? null
+  } catch (error) {
+    probe.error = errorMessage(error)
+  } finally {
+    // Leave a pre-existing attachment for whatever owns it.
+    if (probe.attachedByProbe) {
+      try {
+        dbg.detach()
+        probe.detached = true
+      } catch (error) {
+        if (probe.error === null) probe.error = errorMessage(error)
+      }
+    }
+  }
+  return probe
+}
+
 /**
  * Build the workspace-browser tool definitions.
  * @param ctx - plugin registration scope (workspace and session services).
@@ -188,12 +266,15 @@ function normalizeUploadPaths(paths) {
  * @param cdp - CDP operations; production uses `DEFAULT_CDP`.
  * @param cookieState - cookie snapshot helpers; tests inject spies to prove
  *   `browser_status` has no cookie side effects.
+ * @param importElectron - electron loader; tests inject a fake module so the
+ *   host probe can be exercised without a real Electron main process.
  */
 export function createTools({
   ctx,
   endpoint,
   cdp = DEFAULT_CDP,
   cookieState = { restoreCookiesOnce, snapshotCookies },
+  importElectron = () => import('electron'),
 } = {}) {
   const endpointProvider = typeof endpoint === 'function'
     ? endpoint
@@ -1144,6 +1225,42 @@ export function createTools({
         }
       }
       return `Closed pane ${pane.id}`
+    },
+  }))
+
+  tools.push(textTool({
+    name: 'browser_host_probe',
+    description: "Diagnose whether this plugin can reach Electron's internal webContents.debugger "
+      + 'to drive the DSH browser pane without a network CDP port. Reports the electron import '
+      + 'result, the webContents inventory and a read-only debugger probe (attach, Runtime.evaluate '
+      + '1+1, detach). Never touches the network CDP path and never throws; failures are in the report.',
+    async execute() {
+      const report = { importElectron: null, webContents: null, probe: null, error: null }
+      let electron
+      try {
+        electron = await importElectron()
+        report.importElectron = 'ok'
+      } catch (error) {
+        report.importElectron = { error: errorMessage(error) }
+        return JSON.stringify(report, null, 2)
+      }
+
+      try {
+        const wcModule = electron?.webContents
+        const present = wcModule !== null && wcModule !== undefined
+          && typeof wcModule.getAllWebContents === 'function'
+        report.webContents = { present, count: null, list: [] }
+        if (!present) return JSON.stringify(report, null, 2)
+
+        const all = wcModule.getAllWebContents()
+        const items = Array.isArray(all) ? all : []
+        report.webContents.count = items.length
+        report.webContents.list = items.map(describeWebContents)
+        report.probe = await probeHostDebugger(pickProbeTarget(items))
+      } catch (error) {
+        report.error = errorMessage(error)
+      }
+      return JSON.stringify(report, null, 2)
     },
   }))
 
